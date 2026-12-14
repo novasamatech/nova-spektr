@@ -81,7 +81,7 @@ notes.
 - [`staking-bond-nominate`](./staking-bond-nominate/README.md)
 - [`staking-nominate`](./staking-nominate/README.md)
 - [`staking-operation-details`](./staking-operation-details/README.md)
-- `staking-payee`
+- [`staking-payee`](./staking-payee/README.md)
 - `staking-restake`
 - `staking-unstake`
 - `staking-withdraw`

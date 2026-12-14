@@ -9,9 +9,7 @@ import {
   ZERO_BALANCE,
   formatAmount,
   getRelaychainAsset,
-  isStringsMatchQuery,
   reservableAmountBN,
-  toAddress,
   transferableAmount,
   validateAddress,
 } from '@/shared/lib/utils';
@@ -240,9 +238,8 @@ const $destinationAccounts = combine(
   {
     wallets: walletModel.$wallets,
     network: $networkStore,
-    query: $destinationQuery,
   },
-  ({ wallets, network, query }) => {
+  ({ wallets, network }) => {
     if (!network) return [];
 
     return walletUtils.getAccountsBy(wallets, (account, wallet) => {
@@ -252,9 +249,8 @@ const $destinationAccounts = combine(
 
       const isShardAccount = accountUtils.isVaultShardAccount(account);
       const isChainAndCryptoMatch = accountUtils.isChainAndCryptoMatch(account, network.chain);
-      const address = toAddress(account.accountId, { prefix: network.chain.addressPrefix });
 
-      return isChainAndCryptoMatch && !isShardAccount && isStringsMatchQuery(query, [account.name, address]);
+      return isChainAndCryptoMatch && !isShardAccount;
     });
   },
 );
