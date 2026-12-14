@@ -445,5 +445,70 @@ describe('contactImportUtils', () => {
 
       expect(resolved[0]!.name).toBe('Bob (1)');
     });
+
+    it.each([
+      ['a selector after a digit', 'Alice 1', 'Alice 1\u{FE0E}'],
+      ['a selector after an emoji', '\u{1F680}', '\u{1F680}\u{FE0E}'],
+      ['a joiner between emoji', '\u{1F680}\u{1F680}', '\u{1F680}\u{200D}\u{1F680}'],
+      ['an ideographic selector', '\u{845B}', '\u{845B}\u{E01EF}'],
+      ['a doubled space', 'Alice 1', 'Alice  1'],
+      ['a no-break space', 'Alice 1', 'Alice\u{A0}1'],
+    ])('should treat names that differ only in %s as equal', (_, plain, variant) => {
+      const existing: Contact[] = [
+        localContact({
+          id: 'test-uuid-1',
+          name: variant,
+          address: toAddress(BOB_ADDRESS),
+          accountId: toAccountId(BOB_ADDRESS),
+        }),
+      ];
+
+      const againstStored = contactImportUtils.resolveNameConflicts(
+        [{ name: plain, address: ALICE_ADDRESS }],
+        existing,
+      );
+      const insideFile = contactImportUtils.resolveNameConflicts(
+        [
+          { name: plain, address: ALICE_ADDRESS },
+          { name: variant, address: CHARLIE_ADDRESS },
+        ],
+        [],
+      );
+
+      expect(againstStored.map((contact) => contact.name)).toEqual([`${plain} (1)`]);
+      expect(insideFile.map((contact) => contact.name)).toEqual([plain, `${variant} (1)`]);
+    });
+
+    it('should skip a generated suffix that is taken by a name with a doubled space', () => {
+      const existing: Contact[] = [
+        localContact({
+          id: 'test-uuid-1',
+          name: 'Alice',
+          address: toAddress(BOB_ADDRESS),
+          accountId: toAccountId(BOB_ADDRESS),
+        }),
+        localContact({
+          id: 'test-uuid-2',
+          name: 'Alice  (1)',
+          address: toAddress(CHARLIE_ADDRESS),
+          accountId: toAccountId(CHARLIE_ADDRESS),
+        }),
+      ];
+
+      const resolved = contactImportUtils.resolveNameConflicts([{ name: 'Alice', address: ALICE_ADDRESS }], existing);
+
+      expect(resolved[0]!.name).toBe('Alice (2)');
+    });
+
+    it('should keep names that differ in a visible character', () => {
+      const imported = [
+        { name: 'Alice 1', address: ALICE_ADDRESS },
+        { name: 'Alice 2', address: BOB_ADDRESS },
+      ];
+
+      const resolved = contactImportUtils.resolveNameConflicts(imported, []);
+
+      expect(resolved.map((contact) => contact.name)).toEqual(['Alice 1', 'Alice 2']);
+    });
   });
 });

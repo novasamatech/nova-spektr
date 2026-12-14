@@ -3,6 +3,9 @@
  * how the text around it is drawn. Regular expressions have no property for
  * them, so they are listed here from the Unicode Character Database 18.0.0.
  * Each constant is the inside of a regular expression character class.
+ *
+ * The address book backend has the same tables and the same joiner rule; change
+ * both together.
  */
 
 /** Canonical_Combining_Class = 9 in DerivedCombiningClass.txt */

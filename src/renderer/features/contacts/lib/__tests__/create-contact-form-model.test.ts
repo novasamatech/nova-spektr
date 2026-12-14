@@ -17,25 +17,40 @@ const createLocalContact = (id: string, name: string, accountId: LocalContact['a
 const alice = createLocalContact('alice', 'Alice', TEST_ACCOUNTS[0]);
 const bob = createLocalContact('bob', 'Bob', TEST_ACCOUNTS[1]);
 
-const NAME_WITH_JOINER = 'Al\u{200D}ice';
+const NAME_VARIANTS: [title: string, stored: string, typed: string][] = [
+  ['a joiner between letters', 'Alice', 'Al\u{200D}ice'],
+  ['a selector after a digit', 'Alice 1', 'Alice 1\u{FE0E}'],
+  ['a selector after an emoji', '\u{1F680}', '\u{1F680}\u{FE0E}'],
+  ['a joiner between emoji', '\u{1F680}\u{1F680}', '\u{1F680}\u{200D}\u{1F680}'],
+  ['a doubled space', 'Alice 1', 'Alice  1'],
+];
 
 describe('features/contacts/lib/create-contact-form-model', () => {
-  it('rejects a new contact whose name differs from an existing one only by a joiner', async () => {
+  it.each(NAME_VARIANTS)('rejects a new contact whose name differs only in %s', async (_, stored, typed) => {
     const { $contactForm } = createCreateFormModel();
-    const scope = fork({ values: [[contactModel.$localContacts, [alice]]] });
+    const scope = fork({ values: [[contactModel.$localContacts, [{ ...alice, name: stored }]]] });
 
-    await allSettled($contactForm.fields.name.onChange, { scope, params: NAME_WITH_JOINER });
+    await allSettled($contactForm.fields.name.onChange, { scope, params: typed });
 
     expect(scope.getState($contactForm.fields.name.$errors).map((error) => error.rule)).toEqual(['exist']);
   });
 
-  it('rejects renaming a contact to a name that differs from another one only by a joiner', async () => {
+  it.each(NAME_VARIANTS)('rejects renaming a contact to a name that differs only in %s', async (_, stored, typed) => {
     const { $contactForm, events } = createEditFormModel();
-    const scope = fork({ values: [[contactModel.$localContacts, [alice, bob]]] });
+    const scope = fork({ values: [[contactModel.$localContacts, [{ ...alice, name: stored }, bob]]] });
 
     await allSettled(events.formInitiated, { scope, params: bob });
-    await allSettled($contactForm.fields.name.onChange, { scope, params: NAME_WITH_JOINER });
+    await allSettled($contactForm.fields.name.onChange, { scope, params: typed });
 
     expect(scope.getState($contactForm.fields.name.$errors).map((error) => error.rule)).toEqual(['exist']);
+  });
+
+  it('accepts a name that differs in a visible character', async () => {
+    const { $contactForm } = createCreateFormModel();
+    const scope = fork({ values: [[contactModel.$localContacts, [{ ...alice, name: 'Alice 1' }]]] });
+
+    await allSettled($contactForm.fields.name.onChange, { scope, params: 'Alice 2' });
+
+    expect(scope.getState($contactForm.fields.name.$errors)).toEqual([]);
   });
 });

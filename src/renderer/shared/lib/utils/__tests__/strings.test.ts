@@ -1,4 +1,12 @@
-import { formatSectionAndMethod, isValidContactName, sanitizeDisplayName, splitCamelCaseString } from '../strings';
+import {
+  formatSectionAndMethod,
+  getNameComparisonKey,
+  includes,
+  includesMultiple,
+  isValidContactName,
+  sanitizeDisplayName,
+  splitCamelCaseString,
+} from '../strings';
 
 describe('sanitizeDisplayName', () => {
   it('returns regular name unchanged', () => {
@@ -15,24 +23,6 @@ describe('sanitizeDisplayName', () => {
 
   it('removes zero-width space \\u200B', () => {
     expect(sanitizeDisplayName('Alice\u200BBob')).toBe('AliceBob');
-  });
-
-  it.each([
-    [
-      'Persian ZWNJ kept',
-      '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645',
-      '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645',
-    ],
-    [
-      'ZWJ emoji kept',
-      '\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67',
-      '\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67',
-    ],
-    ['Devanagari conjunct kept', '\u0915\u094D\u200D\u0937', '\u0915\u094D\u200D\u0937'],
-    ['bare joiners \u2192 empty', '\u200C\u200D', ''],
-    ['edge joiners trimmed', '\u200D Alice \u200C', 'Alice'],
-  ])('%s', (_, input, expected) => {
-    expect(sanitizeDisplayName(input)).toBe(expected);
   });
 
   it('removes word joiner \\u2060', () => {
@@ -149,13 +139,11 @@ const REMOVED_CASES: [label: string, char: string][] = REMOVED_CODE_POINTS.map((
 ]);
 
 const KEPT_CASES: [title: string, name: string][] = [
-  ['Persian word with a zero width non-joiner inside', '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645'],
-  ['emoji family joined with zero width joiners', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'],
   ['emoji with an emoji presentation selector', '\u2764\uFE0F'],
   ['emoji with a text presentation selector', '\u2764\uFE0E'],
-  ['joined emoji sequence with a presentation selector inside', '\u2764\uFE0F\u200D\u{1F525}'],
   ['digit keycap sequence', '1\uFE0F\u20E3'],
   ['number sign keycap sequence', '#\uFE0F\u20E3'],
+  ['text presentation selector after an emoji shown in colour', '\u{1F680}\u{FE0E}'],
   ['ideograph with an ideographic variation selector', '\u845B\u{E0100}'],
   ['supplementary ideograph with the last ideographic variation selector', '\u{20000}\u{E01EF}'],
   ['regional indicator flag', '\u{1F1E9}\u{1F1EA}'],
@@ -165,6 +153,12 @@ const KEPT_CASES: [title: string, name: string][] = [
 const CHANGED_CASES: [title: string, name: string, expected: string][] = [
   ['emoji presentation selector after a Latin letter', 'a\uFE0Fb', 'ab'],
   ['text presentation selector after a Latin letter', 'a\uFE0Eb', 'ab'],
+  ['text presentation selector after a digit', 'Tier 1\u{FE0E}', 'Tier 1'],
+  ['emoji presentation selector after a digit', 'Tier 1\u{FE0F}', 'Tier 1'],
+  ['text presentation selector in a keycap sequence', '1\u{FE0E}\u{20E3}', '1\u{20E3}'],
+  ['emoji presentation selector between a number sign and a digit', '#\u{FE0F}1', '#1'],
+  ['emoji presentation selector separated from its keycap', '1\u{FE0F}\u{200B}\u{20E3}', '1\u{20E3}'],
+  ['emoji presentation selector after an emoji shown in colour', 'Ops \u{1F680}\u{FE0F}', 'Ops \u{1F680}'],
   ['ideographic variation selector after a Latin letter', 'a\u{E0100}b', 'ab'],
   ['emoji presentation selector after an ideograph', '\u845B\uFE0F', '\u845B'],
   ['ideographic variation selector after an emoji', '\u2764\u{E0100}', '\u2764'],
@@ -175,7 +169,6 @@ const CHANGED_CASES: [title: string, name: string, expected: string][] = [
   ['code point after the ideographic selectors after an ideograph', '\u845B\u{E01F0}', '\u845B'],
   ['presentation selector separated from its emoji by a removed character', '\u2764\u200B\uFE0F', '\u2764'],
   ['presentation selector at the start of a name', '\uFE0FAlice', 'Alice'],
-  ['joiners at the edges next to removed characters', '\u200B\u200D Alice \u200C\u061C', 'Alice'],
   ['bidi override hidden inside a name', 'Al\u202Eice\u202C', 'Alice'],
   ['Arabic letter mark between two words', 'Alice\u061C Bob', 'Alice Bob'],
   ['tag characters spelling text inside a name', 'Ali\u{E0062}\u{E006F}\u{E0062}ce', 'Alice'],
@@ -229,6 +222,9 @@ describe('sanitizeDisplayName format characters', () => {
 });
 
 const JOINER_REMOVED_CASES: [title: string, name: string, expected: string][] = [
+  ['joiners with nothing else', '\u{200C}\u{200D}', ''],
+  ['joiners at the edges', '\u{200D} Alice \u{200C}', 'Alice'],
+  ['joiners at the edges next to removed characters', '\u{200B}\u{200D} Alice \u{200C}\u{61C}', 'Alice'],
   ['ZWJ between Latin letters', 'Al\u{200D}ice', 'Alice'],
   ['ZWNJ between Latin letters', 'Al\u{200C}ice', 'Alice'],
   ['both joiners between Latin letters', 'Al\u{200C}\u{200D}ice', 'Alice'],
@@ -333,7 +329,10 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
   const COMPOSED_VIRAMAS = ['U+0DDA', 'U+0DDD'];
   const DUAL_JOINING_COUNT = 178;
   const RIGHT_JOINING_COUNT = 90;
-  const PRESENTATION_SELECTORS = ['\uFE0E', '\uFE0F'];
+  const TEXT_SELECTOR = '\u{FE0E}';
+  const EMOJI_SELECTOR = '\u{FE0F}';
+  const PRESENTATION_SELECTORS = [TEXT_SELECTOR, EMOJI_SELECTOR];
+  const KEYCAP = '\u{20E3}';
   const IDEOGRAPHIC_SELECTORS = [FIRST_IDEOGRAPHIC_SELECTOR, LAST_IDEOGRAPHIC_SELECTOR].map((c) =>
     String.fromCodePoint(c),
   );
@@ -345,9 +344,10 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
   const REMOVABLE = /^[\p{Cf}\p{Default_Ignorable_Code_Point}]$/u;
   const RESIDUE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Zl}\p{Zp}]/u;
   const EMOJI = /^\p{Emoji}$/u;
+  const EMOJI_PRESENTATION = /^\p{Emoji_Presentation}$/u;
+  const KEYCAP_BASE = /^[0-9#*]$/;
   const UNIFIED_IDEOGRAPH = /^\p{Unified_Ideograph}$/u;
   const EMOJI_ELEMENT = /^\p{Extended_Pictographic}$/u;
-  const SELECTOR_BASE = /^[\p{Emoji}\p{Unified_Ideograph}]$/u;
 
   // Failures are collected as code point labels and asserted once per rule: an
   // `expect` per code point would take minutes.
@@ -355,7 +355,7 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
   const residue: string[] = [];
   const unexpected: string[] = [];
   const unstable: string[] = [];
-  const droppedSelectors: string[] = [];
+  const wrongSelectors: string[] = [];
   const keptAfterBase: string[] = [];
   const wrongEmojiJoiners: string[] = [];
   const composedViramas: string[] = [];
@@ -419,17 +419,27 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
         wrongEmojiJoiners.push(formatCodePoint(codePoint));
       }
 
-      if (SELECTOR_BASE.test(char)) {
-        const selectors = [
-          ...(EMOJI.test(char) ? PRESENTATION_SELECTORS : []),
-          ...(UNIFIED_IDEOGRAPH.test(char) ? IDEOGRAPHIC_SELECTORS : []),
-        ];
-        const isSelectorDropped = selectors.some((selector) => {
-          const sequence = `a${char}${selector}b`;
-
-          return sanitizeDisplayName(sequence) !== sequence;
-        });
-        if (isSelectorDropped) droppedSelectors.push(formatCodePoint(codePoint));
+      const isKeycapBase = KEYCAP_BASE.test(char);
+      const hasTextForm = EMOJI.test(char) && !isKeycapBase;
+      const hasEmojiForm = hasTextForm && !EMOJI_PRESENTATION.test(char);
+      const isIdeograph = UNIFIED_IDEOGRAPH.test(char);
+      const selectorCases: [sequence: string, selector: string, isKept: boolean][] = [
+        [`a${char}${TEXT_SELECTOR}b`, TEXT_SELECTOR, hasTextForm],
+        [`a${char}${TEXT_SELECTOR}${KEYCAP}b`, TEXT_SELECTOR, hasTextForm],
+        [`a${char}${EMOJI_SELECTOR}b`, EMOJI_SELECTOR, hasEmojiForm],
+        [`a${char}${EMOJI_SELECTOR}${KEYCAP}b`, EMOJI_SELECTOR, hasEmojiForm || isKeycapBase],
+        ...IDEOGRAPHIC_SELECTORS.map((selector): [string, string, boolean] => [
+          `a${char}${selector}b`,
+          selector,
+          isIdeograph,
+        ]),
+      ];
+      if (
+        selectorCases.some(
+          ([sequence, selector, isKept]) => sanitizeDisplayName(sequence).includes(selector) !== isKept,
+        )
+      ) {
+        wrongSelectors.push(formatCodePoint(codePoint));
       }
     }
   }, SWEEP_TIMEOUT);
@@ -450,8 +460,8 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
     expect(unstable).toEqual([]);
   });
 
-  it('keeps a presentation selector after every emoji and an ideographic selector after every unified ideograph', () => {
-    expect(droppedSelectors).toEqual([]);
+  it('keeps a selector only after a base whose form it changes', () => {
+    expect(wrongSelectors).toEqual([]);
   });
 
   it('removes every format character after an emoji or an ideograph except the selector of that base', () => {
@@ -470,6 +480,42 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
 
   it('keeps ZWJ next to an emoji only when the other side is a pictographic character or a virama', () => {
     expect(wrongEmojiJoiners).toEqual([]);
+  });
+});
+
+describe('getNameComparisonKey', () => {
+  it.each([
+    ['a text presentation selector after a digit', 'Alice 1', 'Alice 1\u{FE0E}'],
+    ['a text presentation selector after an emoji', '\u{1F680}', '\u{1F680}\u{FE0E}'],
+    ['a joiner between emoji', '\u{1F680}\u{1F680}', '\u{1F680}\u{200D}\u{1F680}'],
+    ['an ideographic variation selector', '\u{845B}', '\u{845B}\u{E01EF}'],
+    ['a doubled space', 'Alice 1', 'Alice  1'],
+    ['a no-break space', 'Alice 1', 'Alice\u{A0}1'],
+    ['letter case', 'Alice', 'aLICE'],
+    ['the Unicode form', '\u{E9}', 'e\u{301}'],
+  ])('is the same for names that differ only in %s', (_, name, other) => {
+    expect(getNameComparisonKey(other)).toBe(getNameComparisonKey(name));
+  });
+
+  it('differs for names that differ in a visible character', () => {
+    expect(getNameComparisonKey('Alice 1')).not.toBe(getNameComparisonKey('Alice 2'));
+    expect(getNameComparisonKey('Alice 1')).not.toBe(getNameComparisonKey('Alice1'));
+  });
+});
+
+describe('includes', () => {
+  const PERSIAN_WITH_ZWNJ = '\u{6A9}\u{627}\u{631}\u{200C}\u{647}\u{627}';
+
+  it('ignores invisible characters in the value and in the query', () => {
+    expect(includes('Al\u{200D}ice', 'alice')).toBe(true);
+    expect(includes('Alice', 'al\u{200D}ice')).toBe(true);
+    expect(includes(sanitizeDisplayName(PERSIAN_WITH_ZWNJ), PERSIAN_WITH_ZWNJ)).toBe(true);
+    expect(includesMultiple(['Bob', 'Al\u{200D}ice'], 'alice')).toBe(true);
+  });
+
+  it('does not trim the query', () => {
+    expect(includes('Alice', 'alice ')).toBe(false);
+    expect(includes('Alice Bob', 'alice ')).toBe(true);
   });
 });
 

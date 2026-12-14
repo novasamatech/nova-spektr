@@ -158,4 +158,52 @@ describe('features/wallets/RenameWallet/model/rename-wallet-model', () => {
     ]);
     expect(renameWalletModel.__test.validateWalletName('​Alice', params)).toEqual([]);
   });
+
+  test.each([
+    ['a joiner between letters', 'Al\u{200D}ice', 'Alice'],
+    ['a selector after a digit', 'Alice 1', 'Alice 1\u{FE0E}'],
+    ['a selector after an emoji', '\u{1F680}', '\u{1F680}\u{FE0E}'],
+    ['a joiner between emoji', '\u{1F680}\u{200D}\u{1F680}', '\u{1F680}\u{1F680}'],
+    ['a doubled space', 'Alice  1', 'Alice 1'],
+  ])('should reject a name that differs from another wallet only in %s', (_, stored, typed) => {
+    const otherWallet = { ...walletMock.wallet2, name: stored };
+    const params = { walletToEdit: walletMock.wallet1, wallets: [walletMock.wallet1, otherWallet] };
+
+    expect(renameWalletModel.__test.validateWalletName(typed, params)).toEqual([
+      { message: 'walletDetails.common.nameExistsError' },
+    ]);
+    expect(renameWalletModel.__test.validateWalletName('Alice 2', params)).toEqual([]);
+  });
+
+  test('should not treat the stored name of the edited wallet as taken', () => {
+    const storedWallet = { ...walletMock.wallet1, name: 'Al\u{200D}ice' };
+    // Wallet lists pass the wallet with its resolved name, here the one of a contact
+    const params = {
+      walletToEdit: { ...storedWallet, name: 'Contact name' },
+      wallets: [storedWallet, walletMock.wallet2],
+    };
+
+    expect(renameWalletModel.__test.validateWalletName('Al\u{200D}ice', params)).toEqual([]);
+    expect(renameWalletModel.__test.validateWalletName('Alice', params)).toEqual([]);
+  });
+
+  test('should store the clean form when the wallet is submitted with its own old name', async () => {
+    const oldName = 'Al\u{200D}ice';
+    const wallet = { ...walletMock.wallet1, name: oldName };
+    const wallets = [wallet, walletMock.wallet2];
+    const scope = fork({
+      values: [
+        [walletModel.__test.$rawWallets, wallets],
+        [accounts.__test.$list, wallet.accounts],
+      ],
+    });
+
+    expect(renameWalletModel.__test.validateWalletName(oldName, { walletToEdit: wallet, wallets })).toEqual([]);
+
+    await allSettled(renameWalletModel.formInitiated, { scope, params: wallet });
+    launch({ target: renameWalletModel.$walletForm.submit.doneData, params: { name: oldName }, scope });
+    await allSettled(scope);
+
+    expect(scope.getState(walletModel.$wallets).find((w) => w.id === wallet.id)?.name).toBe('Alice');
+  });
 });
