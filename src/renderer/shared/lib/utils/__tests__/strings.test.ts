@@ -3,6 +3,7 @@ import {
   getNameComparisonKey,
   includes,
   includesMultiple,
+  isStringsMatchQuery,
   isValidContactName,
   sanitizeDisplayName,
   splitCamelCaseString,
@@ -516,6 +517,23 @@ describe('includes', () => {
   it('does not trim the query', () => {
     expect(includes('Alice', 'alice ')).toBe(false);
     expect(includes('Alice Bob', 'alice ')).toBe(true);
+  });
+});
+
+describe('isStringsMatchQuery', () => {
+  it('ignores format characters in the strings and in the query', () => {
+    expect(isStringsMatchQuery('alice', ['Bob', 'Al\u{200D}ice'])).toBe(true);
+    expect(isStringsMatchQuery('al\u{200D}ice', ['Bob', 'Alice'])).toBe(true);
+    expect(isStringsMatchQuery('carol', ['Bob', 'Al\u{200D}ice'])).toBe(false);
+  });
+
+  it('does not trim the query', () => {
+    expect(isStringsMatchQuery('alice ', ['Alice'])).toBe(false);
+  });
+
+  it('matches everything for an empty query', () => {
+    expect(isStringsMatchQuery('', ['Alice'])).toBe(true);
+    expect(isStringsMatchQuery('', [''])).toBe(true);
   });
 });
 

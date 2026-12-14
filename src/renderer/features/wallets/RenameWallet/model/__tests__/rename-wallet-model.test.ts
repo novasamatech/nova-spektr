@@ -175,6 +175,27 @@ describe('features/wallets/RenameWallet/model/rename-wallet-model', () => {
     expect(renameWalletModel.__test.validateWalletName('Alice 2', params)).toEqual([]);
   });
 
+  test('should reject the name of another wallet that differs from the own name only in spacing', () => {
+    const wallet = { ...walletMock.wallet1, name: 'Alice 1' };
+    const otherWallet = { ...walletMock.wallet2, name: 'Alice  1' };
+    const params = { walletToEdit: wallet, wallets: [wallet, otherWallet] };
+
+    expect(renameWalletModel.__test.validateWalletName('Alice  1', params)).toEqual([
+      { message: 'walletDetails.common.nameExistsError' },
+    ]);
+    expect(renameWalletModel.__test.validateWalletName('Alice 1', params)).toEqual([]);
+  });
+
+  test.each([
+    ['spacing', 'Alice 1', 'Alice  1'],
+    ['a format character', '\u{1F680}', '\u{1F680}\u{FE0E}'],
+  ])('should accept a change of only %s in the own name of a wallet', (_, stored, typed) => {
+    const wallet = { ...walletMock.wallet1, name: stored };
+    const params = { walletToEdit: wallet, wallets: [wallet, walletMock.wallet2] };
+
+    expect(renameWalletModel.__test.validateWalletName(typed, params)).toEqual([]);
+  });
+
   test('should not treat the stored name of the edited wallet as taken', () => {
     const storedWallet = { ...walletMock.wallet1, name: 'Al\u{200D}ice' };
     // Wallet lists pass the wallet with its resolved name, here the one of a contact

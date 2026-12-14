@@ -479,6 +479,32 @@ describe('contactImportUtils', () => {
       expect(insideFile.map((contact) => contact.name)).toEqual([plain, `${variant} (1)`]);
     });
 
+    it.each([
+      ['first', 'Alice 1', ALICE_ADDRESS],
+      ['second', 'Alice  1', BOB_ADDRESS],
+    ])('should keep the name of the %s of two existing contacts that share it', (_, name, address) => {
+      const existing: Contact[] = [
+        localContact({
+          id: 'test-uuid-1',
+          name: 'Alice 1',
+          address: toAddress(ALICE_ADDRESS),
+          accountId: toAccountId(ALICE_ADDRESS),
+        }),
+        localContact({
+          id: 'test-uuid-2',
+          name: 'Alice  1',
+          address: toAddress(BOB_ADDRESS),
+          accountId: toAccountId(BOB_ADDRESS),
+        }),
+      ];
+
+      const own = contactImportUtils.resolveNameConflicts([{ name, address }], existing);
+      const foreign = contactImportUtils.resolveNameConflicts([{ name, address: CHARLIE_ADDRESS }], existing);
+
+      expect(own[0]!.name).toBe(name);
+      expect(foreign[0]!.name).toBe(`${name} (1)`);
+    });
+
     it('should skip a generated suffix that is taken by a name with a doubled space', () => {
       const existing: Contact[] = [
         localContact({

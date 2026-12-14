@@ -40,13 +40,14 @@ const validateWalletName = (value: string, params: SourceParams): ValidationErro
     return errors;
   }
 
+  // An unchanged name passes even when another wallet already shares its key
+  const isUnchanged = name.toLowerCase() === sanitizeDisplayName(params.walletToEdit.name).toLowerCase();
   const nameKey = getNameComparisonKey(name);
-  const isSameName = nameKey === getNameComparisonKey(params.walletToEdit.name);
   // The edited wallet may come with a resolved name that differs from its stored one
   const otherWallets = params.wallets.filter((wallet) => wallet.id !== params.walletToEdit.id);
   const isUnique = otherWallets.every((wallet) => getNameComparisonKey(wallet.name) !== nameKey);
 
-  if (!isSameName && !isUnique) {
+  if (!isUnchanged && !isUnique) {
     errors.push({ message: 'walletDetails.common.nameExistsError' });
   }
 

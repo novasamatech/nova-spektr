@@ -42,11 +42,14 @@ function validateNameUniqueEdit(
 ): boolean {
   if (!value) return true;
 
-  const nameKey = getNameComparisonKey(value);
-  const isSameName = nameKey === getNameComparisonKey(params.contactToEdit.name);
-  const isUnique = params.contacts.every((contact) => getNameComparisonKey(contact.name) !== nameKey);
+  // An unchanged name passes even when another contact already shares its key
+  const isUnchanged =
+    sanitizeDisplayName(value).toLowerCase() === sanitizeDisplayName(params.contactToEdit.name).toLowerCase();
+  if (isUnchanged) return true;
 
-  return isSameName || isUnique;
+  const otherContacts = params.contacts.filter((contact) => contact.id !== params.contactToEdit.id);
+
+  return validateNameUnique(value, _, otherContacts);
 }
 
 function validateAddressUniqueEdit(

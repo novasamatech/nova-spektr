@@ -114,10 +114,12 @@ function resolveNameConflicts(
   existingContacts: Contact[],
 ): { name: string; address: string; accountId: string }[] {
   // Names are compared by key on both sides to prevent optical duplicates
-  const existingByName = new Map<string, Contact>();
+  const existingAccountsByName = new Map<string, Set<string>>();
   for (const contact of existingContacts) {
     const nameKey = getNameComparisonKey(contact.name);
-    if (!existingByName.has(nameKey)) existingByName.set(nameKey, contact);
+    const accountIds = existingAccountsByName.get(nameKey) ?? new Set();
+    accountIds.add(contact.accountId);
+    existingAccountsByName.set(nameKey, accountIds);
   }
 
   const usedNames = new Set<string>();
@@ -128,14 +130,14 @@ function resolveNameConflicts(
   const isNameTaken = (name: string): boolean => {
     const nameKey = getNameComparisonKey(name);
 
-    return existingByName.has(nameKey) || usedNames.has(nameKey);
+    return existingAccountsByName.has(nameKey) || usedNames.has(nameKey);
   };
 
   for (const contact of contacts) {
     const accountId = toAccountId(contact.address);
     const nameKey = getNameComparisonKey(contact.name);
-    const existingWithSameName = existingByName.get(nameKey);
-    const isExistingNameTaken = existingWithSameName !== undefined && existingWithSameName.accountId !== accountId;
+    const accountsWithSameName = existingAccountsByName.get(nameKey);
+    const isExistingNameTaken = accountsWithSameName !== undefined && !accountsWithSameName.has(accountId);
 
     let finalName = contact.name;
 

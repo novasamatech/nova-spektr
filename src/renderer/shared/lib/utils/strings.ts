@@ -207,7 +207,8 @@ export const copyToClipboard = async (text = ''): Promise<void> => {
 };
 
 /**
- * Check does arguments contain query string
+ * Check does arguments contain query string. Format characters are ignored on
+ * both sides, the query is not trimmed.
  *
  * @param query String value
  * @param args Values to be checked
@@ -215,7 +216,7 @@ export const copyToClipboard = async (text = ''): Promise<void> => {
  * @returns {Boolean}
  */
 export const isStringsMatchQuery = (query: string, args: string[]): boolean => {
-  return args.reduce((acc, word) => acc.concat(word.toLowerCase()), '').includes(query.toLowerCase());
+  return removeFormatChars(args.join('')).toLowerCase().includes(removeFormatChars(query).toLowerCase());
 };
 
 /**

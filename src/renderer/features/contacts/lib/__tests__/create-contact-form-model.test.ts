@@ -45,6 +45,40 @@ describe('features/contacts/lib/create-contact-form-model', () => {
     expect(scope.getState($contactForm.fields.name.$errors).map((error) => error.rule)).toEqual(['exist']);
   });
 
+  describe('editing one of two contacts whose names differ only in spacing', () => {
+    const contacts = [
+      { ...alice, name: 'Alice 1' },
+      { ...bob, name: 'Alice  1' },
+    ];
+
+    it.each([
+      ['rejects the name of the other contact', 'Alice  1', ['exist']],
+      ['accepts the unchanged name', 'Alice 1', []],
+    ])('%s', async (_, typed, rules) => {
+      const { $contactForm, events } = createEditFormModel();
+      const scope = fork({ values: [[contactModel.$localContacts, contacts]] });
+
+      await allSettled(events.formInitiated, { scope, params: contacts[0]! });
+      await allSettled($contactForm.fields.name.onChange, { scope, params: typed });
+
+      expect(scope.getState($contactForm.fields.name.$errors).map((error) => error.rule)).toEqual(rules);
+    });
+  });
+
+  it.each([
+    ['spacing', 'Alice 1', 'Alice  1'],
+    ['a format character', '\u{1F680}', '\u{1F680}\u{FE0E}'],
+  ])('accepts a change of only %s in the own name of a contact', async (_, stored, typed) => {
+    const { $contactForm, events } = createEditFormModel();
+    const contact = { ...alice, name: stored };
+    const scope = fork({ values: [[contactModel.$localContacts, [contact, bob]]] });
+
+    await allSettled(events.formInitiated, { scope, params: contact });
+    await allSettled($contactForm.fields.name.onChange, { scope, params: typed });
+
+    expect(scope.getState($contactForm.fields.name.$errors)).toEqual([]);
+  });
+
   it('accepts a name that differs in a visible character', async () => {
     const { $contactForm } = createCreateFormModel();
     const scope = fork({ values: [[contactModel.$localContacts, [{ ...alice, name: 'Alice 1' }]]] });
