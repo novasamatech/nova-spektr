@@ -9,7 +9,7 @@ import { Button, Combobox, DetailRow, FootnoteText, Icon, InputHint, RadioGroup 
 import { type RadioOption } from '@/shared/ui/types';
 import { AssetBalance, Identicon, TransactionValidationError } from '@/shared/ui-entities';
 import { Tooltip } from '@/shared/ui-kit';
-import { useAccountsNames } from '@/domains/network';
+import { accountService, useAccountsNames } from '@/domains/network';
 import { AccountAddress, walletModel } from '@/entities/wallet';
 import { DraftFormBody, DraftModeCard, DraftSigningPath } from '@/features/drafts';
 import { SigningPathSection } from '@/features/signing-path';
@@ -119,7 +119,16 @@ const Destination = () => {
     title: dest.title,
   }));
 
-  const destinationOptions = resolvedDestinationAccounts.map((account) => {
+  // The rows show no wallet name, so the query is not matched against one.
+  const foundAccounts = accountService.searchAccounts({
+    accounts: resolvedDestinationAccounts,
+    query: destinationQuery,
+    resolvedAccounts: resolvedDestinationAccounts,
+    resolvedWallets: [],
+    addressPrefix: network.chain.addressPrefix,
+  });
+
+  const destinationOptions = foundAccounts.map((account) => {
     const address = toAddress(account.accountId, { prefix: network.chain.addressPrefix });
 
     return {

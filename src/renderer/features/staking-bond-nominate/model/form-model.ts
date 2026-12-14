@@ -1,7 +1,6 @@
 import { type ApiPromise } from '@polkadot/api';
 import { BN, BN_ZERO } from '@polkadot/util';
 import { combine, createEffect, createEvent, createStore, restore, sample } from 'effector';
-import { uniqBy } from 'lodash';
 import { spread } from 'patronum';
 
 import { type Asset, type Chain, RewardsDestination } from '@/shared/core';
@@ -10,7 +9,6 @@ import {
   ZERO_BALANCE,
   fromPrecision,
   getRelaychainAsset,
-  isStringsMatchQuery,
   nonNullable,
   nullable,
   reservableAmountBN,
@@ -184,12 +182,11 @@ const $destinationAccounts = combine(
   {
     wallets: walletModel.$wallets,
     network: $networkStore,
-    query: $destinationQuery,
   },
-  ({ wallets, network, query }) => {
+  ({ wallets, network }) => {
     if (!network) return [];
 
-    const filteredAccounts = walletUtils.getAccountsBy(wallets, (account, wallet) => {
+    return walletUtils.getAccountsBy(wallets, (account, wallet) => {
       const isPvWallet = walletUtils.isPolkadotVault(wallet);
       const isBaseAccount = accountUtils.isVaultBaseAccount(account);
 
@@ -197,12 +194,9 @@ const $destinationAccounts = combine(
 
       const isShardAccount = accountUtils.isVaultShardAccount(account);
       const isChainAndCryptoMatch = accountService.isAccountAvailableOnChain(account, network.chain);
-      const address = toAddress(account.accountId, { prefix: network.chain.addressPrefix });
 
-      return isChainAndCryptoMatch && !isShardAccount && isStringsMatchQuery(query, [account.name, address]);
+      return isChainAndCryptoMatch && !isShardAccount;
     });
-
-    return uniqBy(filteredAccounts, 'accountId');
   },
 );
 

@@ -1,6 +1,6 @@
 # Bond & Nominate
 
-> Part of the [Feature Map](../README.md) — Last reviewed: 2026-11-20
+> Part of the [Feature Map](../README.md) — Last reviewed: 2026-12-14
 
 ## Overview
 
@@ -47,6 +47,10 @@ flowchart TD
 The amount is validated by the shared transaction validator (`bondNominateValidator`), which — besides fee, deposits and
 "can the account reserve the amount" — refuses a bond under the chain's `MinNominatorBond`: `staking.nominate` rejects
 such a stash and the batch fails as a whole.
+
+Rewards are restaked or paid to an account. The payout field suggests the user's own accounts on this network and
+accepts any other address typed or pasted. Its search matches what a row shows — the resolved account name and the
+address with the network's prefix — not the stored key name or the wallet name.
 
 The validator step is a step, not a detour: leaving it with **Back** keeps the amount already entered, and closing the
 modal at any point abandons the whole operation rather than half of it.
