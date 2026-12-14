@@ -411,6 +411,25 @@ describe('contactImportUtils', () => {
       expect(resolved[0]!.name).toBe('Alice (1)');
     });
 
+    it('should treat an imported name with a joiner between letters as equal to the existing plain name', async () => {
+      const json = JSON.stringify([{ name: 'Al\u{200D}ice', address: ALICE_ADDRESS }]);
+      const file = new File([json], 'contacts.json', { type: 'application/json' });
+      const existing: Contact[] = [
+        localContact({
+          id: 'test-uuid-1',
+          name: 'Alice',
+          address: toAddress(BOB_ADDRESS),
+          accountId: toAccountId(BOB_ADDRESS),
+        }),
+      ];
+
+      const result = await contactImportUtils.parseJSON(file);
+      const imported = result.success ? result.data : [];
+      const resolved = contactImportUtils.resolveNameConflicts(imported, existing);
+
+      expect(resolved.map((contact) => contact.name)).toEqual(['Alice (1)']);
+    });
+
     it('should treat existing name with BOM as optically equal to clean imported name', () => {
       const imported = [{ name: 'Bob', address: BOB_ADDRESS }];
       const existing: Contact[] = [

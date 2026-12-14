@@ -228,8 +228,89 @@ describe('sanitizeDisplayName format characters', () => {
   });
 });
 
+const JOINER_REMOVED_CASES: [title: string, name: string, expected: string][] = [
+  ['ZWJ between Latin letters', 'Al\u{200D}ice', 'Alice'],
+  ['ZWNJ between Latin letters', 'Al\u{200C}ice', 'Alice'],
+  ['both joiners between Latin letters', 'Al\u{200C}\u{200D}ice', 'Alice'],
+  [
+    'ZWJ between Cyrillic letters',
+    '\u{410}\u{43B}\u{200D}\u{438}\u{441}\u{430}',
+    '\u{410}\u{43B}\u{438}\u{441}\u{430}',
+  ],
+  ['ZWJ before a space', 'Team\u{200D} 1', 'Team 1'],
+  ['ZWJ between digits', '1\u{200D}2', '12'],
+  ['ZWJ between ideographs', '\u{738B}\u{200D}\u{5C0F}\u{660E}', '\u{738B}\u{5C0F}\u{660E}'],
+  ['ZWJ between joining Arabic letters', '\u{645}\u{6CC}\u{200D}\u{62E}', '\u{645}\u{6CC}\u{62E}'],
+  [
+    'ZWNJ after a right-joining Arabic letter',
+    '\u{6A9}\u{627}\u{631}\u{200C}\u{647}\u{627}',
+    '\u{6A9}\u{627}\u{631}\u{647}\u{627}',
+  ],
+  ['ZWJ between an emoji and a letter', '\u{1F680}\u{200D}A', '\u{1F680}A'],
+  ['ZWJ between a letter and an emoji', 'A\u{200D}\u{1F680}', 'A\u{1F680}'],
+  ['ZWNJ between emoji', '\u{1F468}\u{200C}\u{1F469}', '\u{1F468}\u{1F469}'],
+  ['second of two joiners after a virama', '\u{915}\u{94D}\u{200D}\u{200D}\u{937}', '\u{915}\u{94D}\u{200D}\u{937}'],
+];
+
+const JOINER_KEPT_CASES: [title: string, name: string][] = [
+  ['ZWNJ between joining Arabic letters', '\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}'],
+  ['ZWNJ after an Arabic letter with a mark', '\u{645}\u{6CC}\u{651}\u{200C}\u{62E}'],
+  ['ZWJ after a Devanagari virama', '\u{915}\u{94D}\u{200D}\u{937}'],
+  ['ZWNJ after a Devanagari virama', '\u{915}\u{94D}\u{200C}\u{937}'],
+  ['ZWJ after a Sinhala virama', '\u{DC1}\u{DCA}\u{200D}\u{DBB}\u{DD3}'],
+  ['ZWJ in an emoji family', '\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}'],
+  ['ZWJ after a skin tone', '\u{1F469}\u{1F3FD}\u{200D}\u{1F4BB}'],
+  ['ZWJ in the rainbow flag', '\u{1F3F3}\u{FE0F}\u{200D}\u{1F308}'],
+  ['ZWJ in the heart on fire', '\u{2764}\u{FE0F}\u{200D}\u{1F525}'],
+  ['ZWJ between a skin tone and a gender sign', '\u{26F9}\u{1F3FD}\u{200D}\u{2642}\u{FE0F}'],
+];
+
+const JOINER_KEPT_AFTER_NFC_CASES: [title: string, name: string, expected: string][] = [
+  ['moved in front of another mark', '\u{915}\u{951}\u{94D}\u{200D}\u{937}', '\u{915}\u{94D}\u{951}\u{200D}\u{937}'],
+  ['composed into a vowel sign', '\u{DC1}\u{DD9}\u{DCA}\u{200D}\u{DBB}', '\u{DC1}\u{DDA}\u{200D}\u{DBB}'],
+];
+
+describe('sanitizeDisplayName joiners', () => {
+  it.each(JOINER_REMOVED_CASES)('removes %s', (_, name, expected) => {
+    expect(sanitizeDisplayName(name)).toBe(expected);
+    expect(sanitizeDisplayName(expected)).toBe(expected);
+  });
+
+  it.each(JOINER_KEPT_CASES)('keeps %s', (_, name) => {
+    expect(sanitizeDisplayName(name)).toBe(name);
+  });
+
+  it.each(JOINER_KEPT_AFTER_NFC_CASES)('keeps a joiner after a virama %s by NFC', (_, name, expected) => {
+    expect(sanitizeDisplayName(name)).toBe(expected);
+    expect(sanitizeDisplayName(expected)).toBe(expected);
+  });
+
+  it('trims joiners mixed with spaces at the end of a name', () => {
+    expect(sanitizeDisplayName('\u{915}\u{94D}\u{200D} \u{200D} ')).toBe('\u{915}\u{94D}');
+    expect(sanitizeDisplayName(' \u{200D} \u{200C}\u{200D} ')).toBe('');
+  });
+
+  it.each([
+    ['spaces', ' '],
+    ['joiners', '\u{200D}'],
+  ])('handles a long run of %s inside a name in linear time', (_, char) => {
+    const RUN_LENGTH = 200_000;
+    // Takes milliseconds; a quadratic rule would need more than a minute
+    const MAX_DURATION_MS = 5_000;
+
+    const startedAt = performance.now();
+    sanitizeDisplayName(`a${char.repeat(RUN_LENGTH)}b`);
+
+    expect(performance.now() - startedAt).toBeLessThan(MAX_DURATION_MS);
+  });
+
+  it('looks at the characters around a joiner after other invisible characters are removed', () => {
+    expect(sanitizeDisplayName('\u{645}\u{6CC}\u{200B}\u{200C}\u{62E}')).toBe('\u{645}\u{6CC}\u{200C}\u{62E}');
+  });
+});
+
 describe('sanitizeDisplayName over every Unicode code point', () => {
-  // The sweep takes under a second on an idle machine; the margin keeps the
+  // The sweep takes a few seconds on an idle machine; the margin keeps the
   // hook from timing out on a runner that is busy with other jobs.
   const SWEEP_TIMEOUT = 60_000;
   const LAST_CODE_POINT = 0x10ffff;
@@ -237,19 +318,28 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
   const LAST_SURROGATE = 0xdfff;
   const FIRST_IDEOGRAPHIC_SELECTOR = 0xe0100;
   const LAST_IDEOGRAPHIC_SELECTOR = 0xe01ef;
-  const JOINERS = ['\u200C', '\u200D'];
+  const ZWNJ = '\u{200C}';
+  const ZWJ = '\u{200D}';
+  // Sizes of the sets in the Unicode Character Database 18.0.0
+  const VIRAMA_COUNT = 69;
+  // Sinhala vowel signs that decompose into a sequence ending with a virama
+  const COMPOSED_VIRAMAS = ['U+0DDA', 'U+0DDD'];
+  const DUAL_JOINING_COUNT = 178;
+  const RIGHT_JOINING_COUNT = 90;
   const PRESENTATION_SELECTORS = ['\uFE0E', '\uFE0F'];
   const IDEOGRAPHIC_SELECTORS = [FIRST_IDEOGRAPHIC_SELECTOR, LAST_IDEOGRAPHIC_SELECTOR].map((c) =>
     String.fromCodePoint(c),
   );
   const EMOJI_BASE = '\u2764';
   const IDEOGRAPH_BASE = '\u845B';
+  const ARABIC_DUAL_JOINING_BASE = '\u{628}';
 
   const LINE_BREAKING = /^[\p{Cc}\p{Zl}\p{Zp}]$/u;
   const REMOVABLE = /^[\p{Cf}\p{Default_Ignorable_Code_Point}]$/u;
-  const RESIDUE = /(?![\u200C\u200D])[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Zl}\p{Zp}]/u;
+  const RESIDUE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Zl}\p{Zp}]/u;
   const EMOJI = /^\p{Emoji}$/u;
   const UNIFIED_IDEOGRAPH = /^\p{Unified_Ideograph}$/u;
+  const EMOJI_ELEMENT = /^\p{Extended_Pictographic}$/u;
   const SELECTOR_BASE = /^[\p{Emoji}\p{Unified_Ideograph}]$/u;
 
   // Failures are collected as code point labels and asserted once per rule: an
@@ -260,6 +350,11 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
   const unstable: string[] = [];
   const droppedSelectors: string[] = [];
   const keptAfterBase: string[] = [];
+  const wrongEmojiJoiners: string[] = [];
+  const composedViramas: string[] = [];
+  let viramaCount = 0;
+  let arabicBeforeCount = 0;
+  let arabicAfterCount = 0;
 
   beforeAll(() => {
     for (let codePoint = 0; codePoint <= LAST_CODE_POINT; codePoint++) {
@@ -274,7 +369,7 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
       if (RESIDUE.test(sanitized)) residue.push(formatCodePoint(codePoint));
 
       if (sanitized !== name) {
-        const isRemovable = REMOVABLE.test(char) && !JOINERS.includes(char);
+        const isRemovable = REMOVABLE.test(char);
 
         let expected = name.normalize('NFC');
         if (LINE_BREAKING.test(char)) expected = 'a b';
@@ -300,6 +395,23 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
         }
       }
 
+      const isVirama = sanitizeDisplayName(`a${char}${ZWJ}b`).includes(ZWJ);
+      if (isVirama && char.normalize('NFD') !== char) composedViramas.push(formatCodePoint(codePoint));
+      else if (isVirama) viramaCount++;
+      else if (sanitizeDisplayName(`a${char}${ZWNJ}${ARABIC_DUAL_JOINING_BASE}`).includes(ZWNJ)) arabicBeforeCount++;
+      if (sanitizeDisplayName(`${ARABIC_DUAL_JOINING_BASE}${ZWNJ}${char}b`).includes(ZWNJ)) arabicAfterCount++;
+
+      const isEmojiElement = EMOJI_ELEMENT.test(char);
+      // The rule sees decomposed text: U+21AE is the pictographic U+2194 and a mark
+      const [firstDecomposed = ''] = char.normalize('NFD');
+      const startsWithEmojiElement = EMOJI_ELEMENT.test(firstDecomposed);
+      if (
+        sanitizeDisplayName(`a${char}${ZWJ}${EMOJI_BASE}`).includes(ZWJ) !== (isEmojiElement || isVirama) ||
+        sanitizeDisplayName(`${EMOJI_BASE}${ZWJ}${char}b`).includes(ZWJ) !== startsWithEmojiElement
+      ) {
+        wrongEmojiJoiners.push(formatCodePoint(codePoint));
+      }
+
       if (SELECTOR_BASE.test(char)) {
         const selectors = [
           ...(EMOJI.test(char) ? PRESENTATION_SELECTORS : []),
@@ -319,7 +431,7 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
     expect(sweptCount).toBe(LAST_CODE_POINT + 1 - (LAST_SURROGATE - FIRST_SURROGATE + 1));
   });
 
-  it('leaves no format, default-ignorable, control or separator code point other than the joiners', () => {
+  it('leaves no format, default-ignorable, control or separator code point between Latin letters', () => {
     expect(residue).toEqual([]);
   });
 
@@ -337,6 +449,20 @@ describe('sanitizeDisplayName over every Unicode code point', () => {
 
   it('removes every format character after an emoji or an ideograph except the selector of that base', () => {
     expect(keptAfterBase).toEqual([]);
+  });
+
+  it('keeps a joiner after every virama and after nothing else before a Latin letter', () => {
+    expect(viramaCount).toBe(VIRAMA_COUNT);
+    expect(composedViramas).toEqual(COMPOSED_VIRAMAS);
+  });
+
+  it('keeps ZWNJ after every dual-joining Arabic letter and before every dual- or right-joining one', () => {
+    expect(arabicBeforeCount).toBe(DUAL_JOINING_COUNT);
+    expect(arabicAfterCount).toBe(DUAL_JOINING_COUNT + RIGHT_JOINING_COUNT);
+  });
+
+  it('keeps ZWJ next to an emoji only when the other side is a pictographic character or a virama', () => {
+    expect(wrongEmojiJoiners).toEqual([]);
   });
 });
 

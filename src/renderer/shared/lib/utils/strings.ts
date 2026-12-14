@@ -1,5 +1,7 @@
 import { type HexString } from '@/shared/core';
 
+import { ARABIC_DUAL_JOINING_LETTERS, ARABIC_RIGHT_JOINING_LETTERS, VIRAMAS } from './joining-characters';
+
 /**
  * Control characters and line/paragraph separators — replaced with a space so a
  * multi-line value still reads as one line.
@@ -14,9 +16,8 @@ const LINE_BREAKING_CHARS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
  * also covers characters these categories gain later. Three exceptions, each
  * because removing the character changes how the name reads:
  *
- * - U+200C / U+200D (zero width non-joiner / joiner) are always kept: they shape
- *   letters in Persian/Urdu/Kurdish text, build Indic conjuncts and join emoji
- *   sequences.
+ * - U+200C / U+200D (zero width non-joiner / joiner) are left for
+ *   `MEANINGLESS_JOINERS`, which looks at the characters around them.
  * - U+FE0E / U+FE0F are kept only right after a `\p{Emoji}` code point, where
  *   they choose text or emoji presentation and build keycaps.
  * - U+E0100–U+E01EF are kept only right after a `\p{Unified_Ideograph}` code
@@ -31,10 +32,35 @@ const FORMAT_CHARS =
   /(?![\u{200C}\u{200D}]|(?<=\p{Emoji})[\u{FE0E}\u{FE0F}]|(?<=\p{Unified_Ideograph})[\u{E0100}-\u{E01EF}])[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
 /**
- * Whitespace plus the kept joiners: a joiner at the edge of a name shapes
- * nothing.
+ * Zero width joiners and non-joiners that do not change how the name is drawn.
+ * Must run on NFD text without other invisible characters: there a virama is
+ * never hidden inside a composed vowel sign, and the characters around a joiner
+ * are the visible ones. A joiner is kept only:
+ *
+ * - After a virama, where it chooses the form of an Indic conjunct. Other
+ *   combining marks may stand in between, as canonical ordering can put them
+ *   there;
+ * - U+200C between two Arabic letters that would otherwise connect, with any
+ *   combining marks in between, as in Persian compound words;
+ * - U+200D between two pictographic characters, the first one optionally with a
+ *   skin tone and an emoji presentation selector, where it builds one emoji.
  */
-const EDGE_CHARS = /^[\s\u200C\u200D]+|[\s\u200C\u200D]+$/gu;
+const MEANINGLESS_JOINERS = new RegExp(
+  [
+    `(?<![${VIRAMAS}]\\p{M}*)`,
+    `(?!(?<=[${ARABIC_DUAL_JOINING_LETTERS}]\\p{M}*)\\u{200C}\\p{M}*[${ARABIC_DUAL_JOINING_LETTERS}${ARABIC_RIGHT_JOINING_LETTERS}])`,
+    '(?!(?<=\\p{Extended_Pictographic}\\p{Emoji_Modifier}?\\u{FE0F}?)\\u{200D}\\p{Extended_Pictographic})',
+    '[\\u{200C}\\u{200D}]',
+  ].join(''),
+  'gu',
+);
+
+/**
+ * A joiner kept after a virama shapes nothing when no letter follows it. Only
+ * one can be left at the end: of several joiners in a row the first one is kept
+ * at most.
+ */
+const TRAILING_JOINER = /[\u{200C}\u{200D}]$/u;
 
 /**
  * Sanitizes a name shown to the user as a single line of text — contact, wallet
@@ -42,19 +68,30 @@ const EDGE_CHARS = /^[\s\u200C\u200D]+|[\s\u200C\u200D]+$/gu;
  *
  * - Replacing control characters and line/paragraph separators with a space
  * - Removing format and default-ignorable characters (zero width space, bidi
- *   controls, BOM, soft hyphen, tag characters, fillers, …) while keeping the
- *   joiners U+200C / U+200D, emoji presentation selectors after an emoji and
- *   ideographic variation selectors after an ideograph
+ *   controls, BOM, soft hyphen, tag characters, fillers, …) while keeping emoji
+ *   presentation selectors after an emoji and ideographic variation selectors
+ *   after an ideograph
+ * - Removing the joiners U+200C / U+200D unless they shape Indic or Arabic-script
+ *   text or build an emoji sequence
  * - Trimming leading/trailing whitespace and joiners, so a name made of joiners
  *   only sanitizes to an empty string
  * - Normalizing Unicode to NFC form
+ *
+ * Sanitizing a sanitized name never changes it.
  *
  * @param name Name to sanitize
  *
  * @returns {String} Sanitized name
  */
 export const sanitizeDisplayName = (name: string): string => {
-  return name.replace(LINE_BREAKING_CHARS, ' ').replace(FORMAT_CHARS, '').replace(EDGE_CHARS, '').normalize('NFC');
+  return name
+    .replace(LINE_BREAKING_CHARS, ' ')
+    .replace(FORMAT_CHARS, '')
+    .normalize('NFD')
+    .replace(MEANINGLESS_JOINERS, '')
+    .trim()
+    .replace(TRAILING_JOINER, '')
+    .normalize('NFC');
 };
 
 /**

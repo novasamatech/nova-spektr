@@ -367,6 +367,14 @@ describe('backendContactsService.fetchAllContacts display names', () => {
     expect(contact!.name).toBe('Alice');
   });
 
+  it('removes a joiner between Latin letters from a name', async () => {
+    authFetchMock.mockResolvedValueOnce(jsonResponse({ data: [rawContact({ name: 'Al\u{200D}ice' })], total: 1 }));
+
+    const [contact] = await backendContactsService.fetchAllContacts('https://backend.test');
+
+    expect(contact!.name).toBe('Alice');
+  });
+
   it('SP-30: a name wrapped in an RTL override and a zero-width space resolves and searches as the clean name', async () => {
     authFetchMock.mockResolvedValueOnce(jsonResponse({ data: [rawContact({ name: '\u202EAlice\u200B' })], total: 1 }));
 

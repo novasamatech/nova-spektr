@@ -1,6 +1,6 @@
 # Contacts
 
-> Part of the [Feature Map](../README.md) — Last reviewed: 2026-11-20
+> Part of the [Feature Map](../README.md) — Last reviewed: 2026-12-14
 
 ## Overview
 
@@ -22,10 +22,17 @@ Contact names are normalised before they are saved, compared or imported: every 
 character is removed (zero-width spaces, direction marks and overrides, tag characters, fillers, variation selectors and
 the like), control and line/paragraph separator characters are replaced with spaces, surrounding whitespace is trimmed,
 and the text is normalised to a single Unicode form. Three kinds of such characters stay because removing them changes
-how the name reads: zero-width joiners that shape Persian/Indic text and emoji sequences, the presentation selector
+how the name reads: a zero-width joiner or non-joiner where it shapes the text (see below), the presentation selector
 directly after an emoji (including keycaps), and the variation selector directly after a CJK ideograph. An emoji flag
 built from tag characters is reduced to its base flag. A name that is empty after normalisation is rejected. Uniqueness
-checks compare normalised names, so two names that look the same are treated as the same name.
+checks compare normalised names, so two names that differ only in removed characters are treated as the same name.
+
+A zero-width joiner or non-joiner stays only in three places, and is removed everywhere else, for example between Latin
+or Cyrillic letters, digits or CJK ideographs:
+
+- after a virama, where it chooses the form of an Indic conjunct;
+- a non-joiner between two Arabic-script letters that would otherwise connect, as in Persian compound words;
+- a joiner between two emoji, where it builds a single emoji such as a family or a profession.
 
 ## Related
 
