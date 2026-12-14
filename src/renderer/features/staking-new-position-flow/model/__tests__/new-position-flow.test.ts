@@ -9,22 +9,48 @@ import {
   type Wallet,
   ConnectionStatus,
   CryptoType,
+  RewardsDestination,
   SigningType,
   WalletType,
 } from '@/shared/core';
-import { toAccountId } from '@/shared/lib/utils';
+import { toAccountId, toAddress, validateAddress } from '@/shared/lib/utils';
 import { type TransactionStoresMock } from '@/shared/mocks';
 import { type AccountId } from '@/shared/polkadotjs-schemas';
 import { Step } from '../../types';
 
 // The node is out of scope here: see `mockTransactionStores`.
-const { txStores } = vi.hoisted(() => ({ txStores: { current: null as TransactionStoresMock | null } }));
+const { txStores, nodeBound } = vi.hoisted(() => ({
+  txStores: { current: null as TransactionStoresMock | null },
+  // What the models handed over to be encoded: fee probes and calls to validate.
+  nodeBound: {
+    complex: [] as { transaction: unknown; feeTransaction?: Store<unknown> }[],
+    validation: [] as { minimumBond?: unknown; transaction: Store<unknown> }[],
+  },
+}));
 
 vi.mock('@/shared/transactions', async (importOriginal) => {
   const { mockTransactionStores } = await import('@/shared/mocks');
+  const { createStore, sample } = await import('effector');
   txStores.current = mockTransactionStores(await importOriginal());
+  const { module } = txStores.current;
 
-  return txStores.current.module;
+  return {
+    ...module,
+    createComplexTxStore: (
+      params: Parameters<typeof module.createComplexTxStore>[0] & (typeof nodeBound.complex)[0],
+    ) => {
+      nodeBound.complex.push(params);
+      const $feeTx = createStore<unknown>(null);
+      if (params.feeTransaction) sample({ clock: params.feeTransaction, target: $feeTx });
+
+      return { ...module.createComplexTxStore(params), $feeTx };
+    },
+    createTxValidationStore: ({ params }: { params: (typeof nodeBound.validation)[0] }) => {
+      nodeBound.validation.push(params);
+
+      return module.createTxValidationStore();
+    },
+  };
 });
 
 const { mocks } = vi.hoisted(() => ({
@@ -404,6 +430,125 @@ describe('staking-new-position-flow · the call', () => {
     await fillForm(scope);
 
     expect(scope.getState(newPositionFlowModel.$coreTx)).toBeNull();
+  });
+});
+
+describe('staking-new-position-flow · rewards destination', () => {
+  const FRESH = toAddress(accountId(42), { prefix: CHAIN.addressPrefix });
+
+  const $feeProbe = () =>
+    nodeBound.complex.find(({ transaction }) => transaction === newPositionFlowModel.$coreTx)!.feeTransaction!;
+  const $validated = () =>
+    nodeBound.validation.find(({ minimumBond }) => minimumBond === newPositionFlowModel.$minimumBond)!.transaction;
+
+  /** The payee of the bond inside a `bond` + `nominate` batch. */
+  const payeeOf = (tx: unknown) =>
+    (tx as { args: { transactions: { args: { payee: 'Staked' | { Account: string } } }[] } }).args.transactions[0]!.args
+      .payee;
+
+  it('never prices or validates a call that pays to an unfinished address', async () => {
+    const scope = fork({ values: seeded() });
+    const payees: ReturnType<typeof payeeOf>[] = [];
+    for (const unit of [$feeProbe(), $validated()]) {
+      createWatch({ unit, scope, fn: (tx) => tx && payees.push(payeeOf(tx)) });
+    }
+
+    await fillForm(scope);
+    await allSettled(newPositionFlowModel.destinationTypeChanged, { scope, params: RewardsDestination.TRANSFERABLE });
+    for (const text of ['T', 'Treas', 'Treasury pay', FRESH.slice(0, 12), '']) {
+      await allSettled(newPositionFlowModel.destinationChanged, { scope, params: text });
+
+      // The staked account stands in: an `Account` payee keeps the probe an upper bound.
+      const standIn = { Account: toAddress(ALICE, { prefix: CHAIN.addressPrefix }) };
+      expect(payeeOf(scope.getState($feeProbe()))).toEqual(standIn);
+      expect(payeeOf(scope.getState($validated()))).toEqual(standIn);
+    }
+
+    expect(payees.every((payee) => payee === 'Staked' || validateAddress(payee.Account))).toBe(true);
+  });
+
+  it('does not price the call again on every keystroke of a name', async () => {
+    const scope = fork({ values: seeded() });
+    await fillForm(scope);
+    await allSettled(newPositionFlowModel.destinationTypeChanged, { scope, params: RewardsDestination.TRANSFERABLE });
+
+    let probes = 0;
+    createWatch({ unit: $feeProbe(), scope, fn: () => (probes += 1) });
+    for (const text of ['T', 'Tr', 'Tre']) {
+      await allSettled(newPositionFlowModel.destinationChanged, { scope, params: text });
+    }
+
+    expect(probes).toBe(0);
+  });
+
+  it('prices and builds the call with the finished address', async () => {
+    const scope = fork({ values: seeded() });
+    await fillForm(scope);
+    await allSettled(newPositionFlowModel.destinationTypeChanged, { scope, params: RewardsDestination.TRANSFERABLE });
+    await allSettled(newPositionFlowModel.destinationChanged, { scope, params: FRESH });
+
+    expect(payeeOf(scope.getState($feeProbe()))).toEqual({ Account: toAddress(FRESH) });
+
+    await allSettled(newPositionFlowModel.continueRequested, { scope });
+    await allSettled(picker.output.formSubmitted, { scope, params: [validator(7)] });
+
+    expect(payeeOf(scope.getState(newPositionFlowModel.$coreTx))).toEqual({ Account: toAddress(FRESH) });
+  });
+
+  it('refuses an address of another scheme than the chain', async () => {
+    const scope = fork({ values: seeded() });
+    await fillForm(scope);
+    await allSettled(newPositionFlowModel.destinationTypeChanged, { scope, params: RewardsDestination.TRANSFERABLE });
+    await allSettled(newPositionFlowModel.destinationChanged, { scope, params: `0x${'ab'.repeat(20)}` });
+
+    expect(scope.getState(newPositionFlowModel.$isDestinationValid)).toBe(false);
+    expect(scope.getState(newPositionFlowModel.$canContinue)).toBe(false);
+  });
+
+  it('keeps the address when the option is switched', async () => {
+    const scope = fork({ values: seeded() });
+    await fillForm(scope);
+    await allSettled(newPositionFlowModel.destinationChanged, { scope, params: FRESH });
+    await allSettled(newPositionFlowModel.destinationTypeChanged, { scope, params: RewardsDestination.TRANSFERABLE });
+
+    expect(scope.getState(newPositionFlowModel.$destination)).toBe(FRESH);
+  });
+
+  it.each([
+    ['finished', FRESH],
+    ['unfinished', 'Treas'],
+  ])('restakes whatever %s address the field still keeps', async (_, kept) => {
+    const scope = fork({ values: seeded().set(walletModel.__test.$rawWallets, [VAULT_WALLET]) });
+    await fillForm(scope);
+    await allSettled(newPositionFlowModel.destinationTypeChanged, { scope, params: RewardsDestination.TRANSFERABLE });
+    await allSettled(newPositionFlowModel.destinationChanged, { scope, params: kept });
+    await allSettled(newPositionFlowModel.destinationTypeChanged, { scope, params: RewardsDestination.RESTAKE });
+
+    expect(scope.getState(newPositionFlowModel.$destination)).toBe(kept);
+    expect(scope.getState(newPositionFlowModel.$isDestinationValid)).toBe(true);
+    expect(payeeOf(scope.getState($feeProbe()))).toBe('Staked');
+
+    await allSettled(newPositionFlowModel.continueRequested, { scope });
+    await allSettled(picker.output.formSubmitted, { scope, params: [validator(7)] });
+
+    expect(payeeOf(scope.getState(newPositionFlowModel.$coreTx))).toBe('Staked');
+    expect(scope.getState(newPositionFlowModel.$confirms)[0]?.meta).toMatchObject({
+      destinationType: RewardsDestination.RESTAKE,
+      payoutAddress: null,
+    });
+  });
+
+  it('restakes in a draft too, with an address still kept in the field', async () => {
+    const scope = fork({ values: seeded() });
+    await allSettled(newPositionFlowModel.newPositionRequested, { scope });
+    await allSettled(newPositionFlowModel.toggleDraftMode, { scope, params: true });
+    await allSettled(newPositionFlowModel.draftPathCommitted, { scope, params: DRAFT_PATH });
+    await allSettled(newPositionFlowModel.amountChanged, { scope, params: '100' });
+    await allSettled(newPositionFlowModel.destinationChanged, { scope, params: FRESH });
+    await allSettled(newPositionFlowModel.continueRequested, { scope });
+    await allSettled(picker.output.formSubmitted, { scope, params: [validator(7)] });
+
+    expect(payeeOf(scope.getState(newPositionFlowModel.$draftCoreTx))).toBe('Staked');
   });
 });
 

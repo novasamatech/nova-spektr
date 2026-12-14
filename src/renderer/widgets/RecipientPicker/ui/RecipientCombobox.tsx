@@ -27,14 +27,19 @@ export const RecipientCombobox = (props: Props) => {
   return <RecipientComboboxBody key={props.chain?.chainId} {...props} />;
 };
 
-const RecipientComboboxBody = ({ chain, excludeAccountId, onInput, ...comboboxProps }: Props) => {
+const RecipientComboboxBody = ({ chain, excludeAccountId, value, onInput, ...comboboxProps }: Props) => {
   const [query, setQuery] = useState('');
 
   const groups = useRecipientOptions({ chain, query, excludeAccountId });
 
+  // The host gets the text trimmed. Fed back as is, it would erase the space just
+  // typed between two words of a name, so the field keeps what the user wrote.
+  const text = query.trim() === value ? query : value;
+
   return (
     <Combobox
       {...comboboxProps}
+      value={text}
       onInput={(value) => {
         setQuery(value);
         onInput?.(value);
