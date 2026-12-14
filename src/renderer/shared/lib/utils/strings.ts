@@ -43,13 +43,18 @@ const FORMAT_CHARS =
  * - U+200C between two Arabic letters that would otherwise connect, with any
  *   combining marks in between, as in Persian compound words;
  * - U+200D between two pictographic characters, the first one optionally with a
- *   skin tone and an emoji presentation selector, where it builds one emoji.
+ *   skin tone and an emoji presentation selector, where it builds one emoji;
+ * - U+200D directly between the letter ra and the virama of the same script, in
+ *   Bengali and Kannada, where it selects ra with a subscript consonant instead
+ *   of reph.
  */
 const MEANINGLESS_JOINERS = new RegExp(
   [
     `(?<![${VIRAMAS}]\\p{M}*)`,
     `(?!(?<=[${ARABIC_DUAL_JOINING_LETTERS}]\\p{M}*)\\u{200C}\\p{M}*[${ARABIC_DUAL_JOINING_LETTERS}${ARABIC_RIGHT_JOINING_LETTERS}])`,
     '(?!(?<=\\p{Extended_Pictographic}\\p{Emoji_Modifier}?\\u{FE0F}?)\\u{200D}\\p{Extended_Pictographic})',
+    '(?!(?<=\\u{9B0})\\u{200D}\\u{9CD})',
+    '(?!(?<=\\u{CB0})\\u{200D}\\u{CCD})',
     '[\\u{200C}\\u{200D}]',
   ].join(''),
   'gu',

@@ -249,6 +249,11 @@ const JOINER_REMOVED_CASES: [title: string, name: string, expected: string][] = 
   ['ZWJ between an emoji and a letter', '\u{1F680}\u{200D}A', '\u{1F680}A'],
   ['ZWJ between a letter and an emoji', 'A\u{200D}\u{1F680}', 'A\u{1F680}'],
   ['ZWNJ between emoji', '\u{1F468}\u{200C}\u{1F469}', '\u{1F468}\u{1F469}'],
+  ['ZWJ between a Bengali letter other than ra and a virama', '\u{995}\u{200D}\u{9CD}\u{9AF}', '\u{995}\u{9CD}\u{9AF}'],
+  ['ZWJ between ra and the virama of another script', '\u{9B0}\u{200D}\u{CCD}', '\u{9B0}\u{CCD}'],
+  ['ZWNJ between a Bengali ra and a virama', '\u{9B0}\u{200C}\u{9CD}\u{9AF}', '\u{9B0}\u{9CD}\u{9AF}'],
+  ['ZWJ between a Bengali ra and a letter', '\u{9B0}\u{200D}x', '\u{9B0}x'],
+  ['both of two joiners between a Bengali ra and a virama', '\u{9B0}\u{200D}\u{200D}\u{9CD}', '\u{9B0}\u{9CD}'],
   ['second of two joiners after a virama', '\u{915}\u{94D}\u{200D}\u{200D}\u{937}', '\u{915}\u{94D}\u{200D}\u{937}'],
 ];
 
@@ -258,6 +263,8 @@ const JOINER_KEPT_CASES: [title: string, name: string][] = [
   ['ZWJ after a Devanagari virama', '\u{915}\u{94D}\u{200D}\u{937}'],
   ['ZWNJ after a Devanagari virama', '\u{915}\u{94D}\u{200C}\u{937}'],
   ['ZWJ after a Sinhala virama', '\u{DC1}\u{DCA}\u{200D}\u{DBB}\u{DD3}'],
+  ['ZWJ between a Bengali ra and a virama', '\u{9B0}\u{200D}\u{9CD}\u{9AF}\u{9BE}\u{99A}\u{9C7}\u{9B2}'],
+  ['ZWJ between a Kannada ra and a virama', '\u{CB0}\u{200D}\u{CCD}\u{CAF}'],
   ['ZWJ in an emoji family', '\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}'],
   ['ZWJ after a skin tone', '\u{1F469}\u{1F3FD}\u{200D}\u{1F4BB}'],
   ['ZWJ in the rainbow flag', '\u{1F3F3}\u{FE0F}\u{200D}\u{1F308}'],

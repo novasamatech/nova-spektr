@@ -27,12 +27,13 @@ directly after an emoji (including keycaps), and the variation selector directly
 built from tag characters is reduced to its base flag. A name that is empty after normalisation is rejected. Uniqueness
 checks compare normalised names, so two names that differ only in removed characters are treated as the same name.
 
-A zero-width joiner or non-joiner stays only in three places, and is removed everywhere else, for example between Latin
+A zero-width joiner or non-joiner stays only in four places, and is removed everywhere else, for example between Latin
 or Cyrillic letters, digits or CJK ideographs:
 
 - after a virama, where it chooses the form of an Indic conjunct;
 - a non-joiner between two Arabic-script letters that would otherwise connect, as in Persian compound words;
-- a joiner between two emoji, where it builds a single emoji such as a family or a profession.
+- a joiner between two emoji, where it builds a single emoji such as a family or a profession;
+- a joiner between the Bengali or Kannada letter ra and the virama after it, where it chooses the form of the cluster.
 
 ## Related
 
