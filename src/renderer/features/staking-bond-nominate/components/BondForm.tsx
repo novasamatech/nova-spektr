@@ -1,4 +1,5 @@
 import { useUnit } from 'effector-react';
+import { uniqBy } from 'lodash';
 import { type FormEvent, useState } from 'react';
 
 import { RewardsDestination } from '@/shared/core';
@@ -9,7 +10,7 @@ import { Button, Combobox, DetailRow, FootnoteText, Icon, InputHint, RadioGroup 
 import { type RadioOption } from '@/shared/ui/types';
 import { AssetBalance, Identicon, TransactionValidationError } from '@/shared/ui-entities';
 import { Tooltip } from '@/shared/ui-kit';
-import { useAccountsNames } from '@/domains/network';
+import { accountService, useAccountsNames } from '@/domains/network';
 import { AccountAddress, accountUtils, walletModel } from '@/entities/wallet';
 import { AmountInput } from '@/features/assets-balances';
 import { DraftFormBody, DraftModeCard, DraftSigningPath } from '@/features/drafts';
@@ -169,7 +170,18 @@ const Destination = () => {
     title: dest.title,
   }));
 
-  const destinationOptions = resolvedDestinationAccounts.map((account) => {
+  // The rows show no wallet name, so the query is not matched against one.
+  const foundAccounts = accountService.searchAccounts({
+    accounts: resolvedDestinationAccounts,
+    query: destinationQuery,
+    resolvedAccounts: resolvedDestinationAccounts,
+    resolvedWallets: [],
+    addressPrefix: network.chain.addressPrefix,
+  });
+
+  // One row per key, picked after the search: the same key can carry another name
+  // in another wallet and must be found by either.
+  const destinationOptions = uniqBy(foundAccounts, 'accountId').map((account) => {
     const isShard = accountUtils.isVaultShardAccount(account);
     const address = toAddress(account.accountId, { prefix: network.chain.addressPrefix });
 

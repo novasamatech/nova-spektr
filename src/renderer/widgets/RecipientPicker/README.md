@@ -1,6 +1,6 @@
 # Recipient picker
 
-> Part of the [Feature Map](../../features/README.md) — Last reviewed: 2026-08-25
+> Part of the [Feature Map](../../features/README.md) — Last reviewed: 2026-12-14
 
 ## Overview
 
@@ -32,7 +32,8 @@ Search runs over what each row shows, never the raw stored fields: own accounts 
 the resolved name of the owning wallet and the address as displayed with the chain's prefix
 (`accountService.searchAccounts`); contacts match by their name and the same chain-prefixed address — not the prefix-42
 address the address book stores. A contact renamed in the address book is found by the name on screen, and a pasted
-address finds the row that shows it.
+address finds the row that shows it. The field keeps the text exactly as typed, spaces included, so a name of several
+words can be typed in full; the host receives it trimmed.
 
 ## Related
 
@@ -40,4 +41,6 @@ address finds the row that shows it.
   "Myself" button it adds around the picker.
 - [`staking-payee-flow`](../../features/staking-payee-flow/README.md) — the payout account under "Transferable to
   account".
+- [`staking-new-position-flow`](../../features/staking-new-position-flow/README.md) — the payout account under "Pay
+  rewards to an account".
 - `wallet-select` — the wallet-family grouping and its labels.

@@ -1,6 +1,6 @@
 # Staking new position flow (bond + nominate)
 
-> Part of the [Feature Map](../README.md) — Last reviewed: 2026-11-05
+> Part of the [Feature Map](../README.md) — Last reviewed: 2026-12-14
 
 ## Overview
 
@@ -74,6 +74,15 @@ the candidate list: closing clears the field, and by the second open the wallets
 emit again — a form that waited for them would reopen with no source, no path to draw, an available balance of zero and
 a Continue button that could never light up. The switch is deliberate and wins over a hand-picked account; re-selecting
 the already-active wallet changes nothing.
+
+**Rewards are restaked or paid to any account the user names.** The payout field under "Pay rewards to an account" is
+the shared [recipient picker](../../widgets/RecipientPicker/README.md): own accounts of every wallet that can receive on
+the chain, address book contacts, and a typed or pasted address. An own account is found by its resolved name, the
+resolved name of the owning wallet, or the address with the chain's prefix; a contact by its name or that address.
+Nothing is excluded: the staking account itself is a common payee. Until the text is a valid address on the chosen
+network the field shows "Enter a valid address" and `Continue` refuses, in draft mode too; the fee keeps showing
+meanwhile, priced as if the rewards went to the staking account. Switching to "Restake rewards" and back keeps what was
+entered, and while Restake is selected it is ignored.
 
 **A picked account nobody can sign for blocks, and says why.** Once an account is chosen, the resolved signing route is
 checked for an actual signer at its end. When there is none — the account is watch-only — `Continue` refuses and a red
@@ -167,4 +176,5 @@ transaction before it is signed, so a check that fails at this moment must not b
 - `features/staking-amount-flow`, `features/staking-confirm-flow` — the sibling in-place flows this one is modelled on.
 - `features/staking-dashboard-actions` — the wiring that opens it.
 - `features/validator-selection` — the picker, shared with the Staking page.
+- [`RecipientPicker`](../../widgets/RecipientPicker/README.md) — the payout account field.
 - `features/staking-bond-nominate` — the Staking page's own bond+nominate, still reachable there.
