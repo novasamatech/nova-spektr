@@ -4,7 +4,7 @@ import { Trans } from 'react-i18next';
 import { type Asset, type Chain } from '@/shared/core';
 import { useI18n } from '@/shared/i18n';
 import { useDeferredList } from '@/shared/lib/hooks';
-import { performSearch, toAddress } from '@/shared/lib/utils';
+import { includes, performSearch, toAddress } from '@/shared/lib/utils';
 import { FootnoteText } from '@/shared/ui';
 import { AssetBalance } from '@/shared/ui-entities';
 import { Accordion, Box, EmptyMessage, ScrollArea, SearchInput } from '@/shared/ui-kit';
@@ -57,9 +57,7 @@ export const VotingHistoryList = memo(({ items, asset, listName, chain, loading 
         const queryLower = query.toLowerCase();
 
         return (
-          rawAddress.includes(queryLower) ||
-          formattedAddress.includes(queryLower) ||
-          (dv.name && dv.name.toLowerCase().includes(queryLower))
+          rawAddress.includes(queryLower) || formattedAddress.includes(queryLower) || includes(dv.name ?? '', query)
         );
       });
 

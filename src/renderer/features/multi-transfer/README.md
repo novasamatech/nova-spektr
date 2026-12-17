@@ -1,13 +1,15 @@
 # Multi-transfer
 
-> Part of the [Feature Map](../README.md) — Last reviewed: 2026-10-28
+> Part of the [Feature Map](../README.md) — Last reviewed: 2026-11-20
 
 ## Overview
 
 Sends the **native token to many recipients at once** from a single CSV file. An ops or treasury user uploads a table of
 address/amount pairs — payouts, reimbursements, airdrops — and Spektr validates every row, previews the result, and
 submits it as one transaction (a `utility.batchAll` once more than one transfer is produced). The payout run is atomic:
-it is never split into several transactions, so a file too heavy for one extrinsic is rejected before signing.
+it is never split into several transactions, so a file too heavy for one extrinsic is rejected before signing. The rule
+holds at signing too, for every kind of signer (a plain account, a proxy, a multisig): a batch that turns out too heavy
+there is refused, not signed in parts.
 
 CSV is the **only** input channel: there is no manual row-by-row entry. The feature exists because these payouts arrive
 as spreadsheets and a mistake in one row of a hundred is expensive, so the emphasis is on catching bad rows before
@@ -51,16 +53,18 @@ real transaction once a file is loaded; before that a two-transfer dummy gives a
 
 The flow is **form → confirm → sign → submit**.
 
-| State               | When it appears                          | What the user sees                                                                                                                     |
-| ------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Form                | Modal opened                             | Network, signing path, CSV upload, derived total amount, fee (and multisig deposit)                                                    |
-| Empty / malformed   | File parses to no rows, or bad headers   | Inline error; submit disabled                                                                                                          |
-| Rows with errors    | ≥1 row fails a rule                      | Alert listing the failing rows; blocks submit                                                                                          |
-| Rows with warnings  | ≥1 row raises a warning (e.g. duplicate) | Amber alert; does **not** block submit                                                                                                 |
-| Too heavy           | File doesn't fit into one extrinsic      | Inline error naming how many rows fit (or that not even one does); blocks submit and saving a draft                                    |
-| Weight check failed | Weight RPC rejected                      | Inline error with a Retry action; blocks submit and saving a draft until a retry succeeds, and clears once the file or network changes |
-| Confirm             | "Continue" pressed                       | Total amount + fiat, chain, initiator/signatory, fee, multisig deposit, call data                                                      |
-| Sign / Submit       | Confirmed                                | Standard sign and submit screens                                                                                                       |
+| State               | When it appears                                                     | What the user sees                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Form                | Modal opened                                                        | Network, signing path, CSV upload, derived total amount, fee (and multisig deposit)                                                    |
+| Empty / malformed   | File parses to no rows, or bad headers                              | Inline error; submit disabled                                                                                                          |
+| Rows with errors    | ≥1 row fails a rule                                                 | Alert listing the failing rows; blocks submit                                                                                          |
+| Rows with warnings  | ≥1 row raises a warning (e.g. duplicate)                            | Amber alert; does **not** block submit                                                                                                 |
+| Too heavy           | File doesn't fit into one extrinsic                                 | Inline error naming how many rows fit (or that not even one does); blocks submit and saving a draft                                    |
+| Weight check failed | Weight RPC rejected                                                 | Inline error with a Retry action; blocks submit and saving a draft until a retry succeeds, and clears once the file or network changes |
+| Confirm             | "Continue" pressed                                                  | Total amount + fiat, chain, initiator/signatory, fee, multisig deposit, call data                                                      |
+| Duplicate pending   | The same call is already a pending multisig operation on this chain | A red "Same transaction already exist" alert with an "Open operations" action; Sign is hidden and a sign request is refused            |
+| Sign / Submit       | Confirmed                                                           | Standard sign and submit screens                                                                                                       |
+| Too heavy to sign   | The batch passed the form check but no longer fits at signing       | The "Operation is too large to sign" screen in place of the signing UI; Close returns to the confirmation and nothing is signed        |
 
 **Draft mode** turns the form into "compose a draft" instead of "sign now": no signatory is required, the transaction is
 built from the draft signing-path's source account, and saving the draft redirects to the Operations page.
@@ -74,3 +78,5 @@ step** — a signature produced by a different operation never pushes multi-tran
 - `features/signing-path` — resolves the multisig/proxy route between initiator and signatory.
 - `features/drafts` — the draft-mode binding and the Operations-page redirect.
 - `features/assets-balances` — recipient and signatory balance subscriptions the validation builds on.
+- [`operations`](../operations/README.md#what-gets-signed) — the confirmation step hands to signing exactly the
+  transaction it shows, and refuses a sign request while that call duplicates a pending multisig operation.
