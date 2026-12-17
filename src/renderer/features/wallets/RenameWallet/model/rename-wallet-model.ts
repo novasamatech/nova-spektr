@@ -4,7 +4,7 @@ import { storageService } from '@/shared/api/storage';
 import { type LocalContact, type Wallet, AccountNameType } from '@/shared/core';
 import { createForm } from '@/shared/forms/createForm';
 import { type ValidationError } from '@/shared/forms/types';
-import { sanitizeDisplayName, toAddress } from '@/shared/lib/utils';
+import { getNameComparisonKey, sanitizeDisplayName, toAddress } from '@/shared/lib/utils';
 import { type AnyAccount, accountService, accounts } from '@/domains/network';
 import { contactModel } from '@/entities/contact';
 import { walletModel, walletUtils } from '@/entities/wallet';
@@ -25,6 +25,8 @@ type SourceParams = {
   wallets: Wallet[];
 };
 
+// Compares with the stored name as it is, so that submitting an unchanged name in
+// an old form still saves its sanitized form.
 const isSameWalletName = (name: string, wallet: Wallet): boolean => {
   return name.toLowerCase() === wallet.name.toLowerCase();
 };
@@ -38,10 +40,14 @@ const validateWalletName = (value: string, params: SourceParams): ValidationErro
     return errors;
   }
 
-  const isSameName = isSameWalletName(name, params.walletToEdit);
-  const isUnique = params.wallets.every((wallet) => wallet.name.toLowerCase() !== name.toLowerCase());
+  // An unchanged name passes even when another wallet already shares its key
+  const isUnchanged = name.toLowerCase() === sanitizeDisplayName(params.walletToEdit.name).toLowerCase();
+  const nameKey = getNameComparisonKey(name);
+  // The edited wallet may come with a resolved name that differs from its stored one
+  const otherWallets = params.wallets.filter((wallet) => wallet.id !== params.walletToEdit.id);
+  const isUnique = otherWallets.every((wallet) => getNameComparisonKey(wallet.name) !== nameKey);
 
-  if (!isSameName && !isUnique) {
+  if (!isUnchanged && !isUnique) {
     errors.push({ message: 'walletDetails.common.nameExistsError' });
   }
 
