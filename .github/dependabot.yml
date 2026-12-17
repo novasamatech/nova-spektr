@@ -1,11 +1,21 @@
 version: 2
 updates:
   # Keeps the commit-SHA pins of GitHub Actions (and their `# vX.Y.Z` comments) up to date.
+  # `/` covers the workflow files. Each local composite action is listed by its own
+  # directory: Dependabot reads `action.yml` only in a directory named here, and a
+  # wildcard entry does not reach them. A new composite action has to be added here.
   - package-ecosystem: github-actions
     directories:
       - '/'
-      # Local composite actions live under .github/workflows/<name>/action.y(a)ml
-      - '/.github/workflows/*'
+      - '/.github/workflows/build-and-push-docker'
+      - '/.github/workflows/install-allurectl'
+      - '/.github/workflows/install-pnpm'
+      - '/.github/workflows/install-test'
+      - '/.github/workflows/notify-telegram'
+      - '/.github/workflows/publish-test-results'
+      - '/.github/workflows/run-system-tests'
+      - '/.github/workflows/setup-s3cmd'
+      - '/.github/workflows/upload-to-s3'
     target-branch: dev
     schedule:
       interval: weekly
@@ -20,3 +30,23 @@ updates:
         update-types:
           - minor
           - patch
+
+  # Keeps the version and SHA-256 pins of the hash-checked Python requirements of the
+  # composite actions up to date. They are installed with --no-deps, so a bump that
+  # brings a new dependency fails the job that runs the action until that dependency
+  # is added to the file.
+  - package-ecosystem: pip
+    directories:
+      - '/.github/workflows/publish-test-results'
+      - '/.github/workflows/setup-s3cmd'
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      ci-python:
+        patterns:
+          - '*'
