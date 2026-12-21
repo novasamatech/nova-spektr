@@ -5,11 +5,22 @@ import { type MultisigOperation } from '@/domains/network';
 
 import { OperationRowBoundary } from './OperationRowBoundary';
 
-vi.mock('@/shared/i18n', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
-}));
+// Resolves keys against the real en.json so a key that has no copy renders as the raw key and fails the test.
+vi.mock('@/shared/i18n', async () => {
+  const { default: enLocale } = await vi.importActual<{ default: unknown }>('@/shared/i18n/locales/en.json');
+  const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+  const translate = (key: string) => {
+    const copy = key
+      .split('.')
+      .reduce<unknown>((node, segment) => (isRecord(node) ? node[segment] : undefined), enLocale);
 
-const FALLBACK_KEY = 'operations.rowUnavailable';
+    return typeof copy === 'string' ? copy : key;
+  };
+
+  return { useI18n: () => ({ t: translate }) };
+});
+
+const FALLBACK_TEXT = "This operation can't be displayed";
 
 // Only the identity matters here: the boundary keys its reset on the object itself.
 const createOperation = (id: string) => ({ id }) as unknown as MultisigOperation;
@@ -52,7 +63,7 @@ describe('OperationRowBoundary', () => {
     expect(screen.getByText('row first')).toBeInTheDocument();
     expect(screen.getByText('row third')).toBeInTheDocument();
     expect(screen.queryByText(`row ${BROKEN_ID}`)).not.toBeInTheDocument();
-    expect(screen.getAllByText(FALLBACK_KEY)).toHaveLength(1);
+    expect(screen.getAllByText(FALLBACK_TEXT)).toHaveLength(1);
     expect(consoleError).toHaveBeenCalledWith(
       '[multisig-operations] operation row failed to render',
       expect.objectContaining({ id: BROKEN_ID }),
@@ -73,8 +84,7 @@ describe('OperationRowBoundary', () => {
       </OperationRowBoundary>,
     );
 
-    // The i18n mock returns keys; `operations.rowUnavailable` reads "This operation can't be displayed" in en.json.
-    expect(screen.getByText(FALLBACK_KEY)).toBeInTheDocument();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
     expect(consoleError).toHaveBeenCalledWith(
       '[multisig-operations] operation row failed to render',
       { id: BROKEN_ID, chainId: broken.chainId, callHash: broken.callHash },
@@ -90,7 +100,7 @@ describe('OperationRowBoundary', () => {
       </OperationRowBoundary>,
     );
 
-    expect(screen.getByText(FALLBACK_KEY)).toBeInTheDocument();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
 
     const fixed = createOperation('fixed');
     rerender(
@@ -100,6 +110,6 @@ describe('OperationRowBoundary', () => {
     );
 
     expect(screen.getByText('row fixed')).toBeInTheDocument();
-    expect(screen.queryByText(FALLBACK_KEY)).not.toBeInTheDocument();
+    expect(screen.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { BN } from '@polkadot/util';
+import { BN_ZERO } from '@polkadot/util';
 import { useGate, useStoreMap, useUnit } from 'effector-react';
 import { type ReactNode } from 'react';
 import { Trans } from 'react-i18next';
@@ -65,11 +65,9 @@ export const Confirmation = ({ id = 0, secondaryActionButton, hideSignButton, on
 
   const vote = voteTransactionService.getVote(coreTx);
 
-  const decision = voteTransactionService.isStandardVote(vote) ? (vote.Standard.vote.aye ? 'aye' : 'nay') : 'abstain';
+  const decision = voteTransactionService.getDecision(vote);
   const conviction = voteTransactionService.isStandardVote(vote) ? vote.Standard.vote.conviction : 'None';
-  const amount = new BN(
-    voteTransactionService.isStandardVote(vote) ? vote.Standard.balance : vote.SplitAbstain.abstain,
-  );
+  const amount = voteTransactionService.getVoteAmount(vote) ?? BN_ZERO;
 
   const initialConviction = existingVote ? votingService.getAccountVoteConviction(existingVote) : 'None';
   const votingPower = votingService.calculateVotingPower(amount, conviction);
@@ -114,7 +112,9 @@ export const Confirmation = ({ id = 0, secondaryActionButton, hideSignButton, on
         resultTx={confirm.meta.tx}
         coreTx={confirm.meta.coreTx}
       >
-        <DetailRow label={t('governance.vote.field.decision')}>{t(`governance.referendum.${decision}`)}</DetailRow>
+        {decision && (
+          <DetailRow label={t('governance.vote.field.decision')}>{t(`governance.referendum.${decision}`)}</DetailRow>
+        )}
         <DetailRow label={t('governance.vote.field.governanceLock')} wrapperClassName="items-start">
           <LockValueDiff from={locksForAddress} to={amount} asset={asset} />
         </DetailRow>

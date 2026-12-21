@@ -82,6 +82,8 @@ export const Details = ({ api, operation, account, multisigAccount, chain, signa
 
   const referendumId = operationDetailsUtils.getReferendumId(operation);
   const vote = operationDetailsUtils.getVote(operation);
+  const voteDecision = vote ? voteTransactionService.getDecision(vote) : null;
+  const voteValue = vote ? voteTransactionService.getVotes(vote) : null;
 
   const identities = useStoreMap({
     store: identity.$list,
@@ -318,21 +320,18 @@ export const Details = ({ api, operation, account, multisigAccount, chain, signa
         </DetailRow>
       )}
 
-      {vote && (
+      {voteDecision && voteValue && (
         <DetailRow label={t('operation.details.votes')}>
           <FootnoteText className="text-text-secondary">
             <>
-              <span className="uppercase">
-                {t(`governance.referendum.${voteTransactionService.getDecision(vote)}`)}
-              </span>
-              :{' '}
+              <span className="uppercase">{t(`governance.referendum.${voteDecision}`)}</span>:{' '}
               <Trans
                 t={t}
                 i18nKey="governance.addDelegation.votesValue"
                 components={{
                   votes: (
                     <AssetBalance
-                      value={voteTransactionService.getVotes(vote)}
+                      value={voteValue}
                       asset={defaultAsset}
                       showSymbol={false}
                       className="text-text-secondary"

@@ -11,7 +11,7 @@ import {
 export type TransactionStandardVote = { Standard: Serializable<StandardVote> };
 export type TransactionSplitVote = { Split: Serializable<SplitVote> };
 export type TransactionSplitAbstainVote = { SplitAbstain: Serializable<SplitAbstainVote> };
-export type TransactionVote = TransactionStandardVote | TransactionSplitAbstainVote;
+export type TransactionVote = TransactionStandardVote | TransactionSplitVote | TransactionSplitAbstainVote;
 
 export type VoteTransaction = Transaction<{
   track: TrackId;

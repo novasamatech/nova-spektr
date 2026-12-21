@@ -86,27 +86,79 @@ const createTransactionVote = (
   });
 };
 
-const getDecision = (vote: TransactionVote): 'aye' | 'nay' | 'abstain' => {
+type VoteDecision = 'aye' | 'nay' | 'abstain' | 'split';
+
+/**
+ * Returns `null` for a vote of a shape the app does not know, so a reader can
+ * skip it instead of throwing while it renders.
+ */
+const getDecision = (vote: TransactionVote): VoteDecision | null => {
   if (isStandardVote(vote)) {
     return vote.Standard.vote.vote === 'Aye' || vote.Standard.vote.aye ? 'aye' : 'nay';
-  } else {
+  }
+  if (isSplitVote(vote)) {
+    return 'split';
+  }
+  if (isSplitAbstainVote(vote)) {
     return 'abstain';
   }
+
+  return null;
 };
 
-const getVotes = (vote: TransactionVote): BN => {
-  if (voteTransactionService.isStandardVote(vote)) {
-    return new BN(vote.Standard.balance.replaceAll(',', '')).mul(
-      new BN(votingService.getConvictionMultiplier(vote.Standard.vote.conviction)),
-    );
+// Decoded call data carries balances as strings with thousands separators.
+const parseBalance = (value: unknown): BN | null => {
+  const digits = typeof value === 'string' ? value.replaceAll(',', '') : '';
+
+  return /^\d+$/.test(digits) ? new BN(digits) : null;
+};
+
+const sumBalances = (values: unknown[]): BN | null => {
+  let total = BN_ZERO;
+
+  for (const value of values) {
+    const balance = parseBalance(value);
+    if (!balance) return null;
+
+    total = total.add(balance);
   }
 
-  return new BN(vote.SplitAbstain.abstain.replaceAll(',', ''));
+  return total;
+};
+
+/**
+ * Balance the vote commits, without conviction: the standard balance, aye + nay
+ * of a split vote, aye + nay + abstain of a split-abstain vote.
+ */
+const getVoteAmount = (vote: TransactionVote): BN | null => {
+  if (isStandardVote(vote)) {
+    return parseBalance(vote.Standard.balance);
+  }
+  if (isSplitVote(vote)) {
+    return sumBalances([vote.Split.aye, vote.Split.nay]);
+  }
+  if (isSplitAbstainVote(vote)) {
+    return sumBalances([vote.SplitAbstain.aye, vote.SplitAbstain.nay, vote.SplitAbstain.abstain]);
+  }
+
+  return null;
+};
+
+const getVotes = (vote: TransactionVote): BN | null => {
+  if (isStandardVote(vote)) {
+    const balance = parseBalance(vote.Standard.balance);
+
+    return balance && balance.mul(new BN(votingService.getConvictionMultiplier(vote.Standard.vote.conviction)));
+  }
+
+  // Split and split-abstain calls carry no conviction: their votes are the balance they commit.
+  return getVoteAmount(vote);
 };
 
 export const voteTransactionService = {
   getDecision,
   getVotes,
+  getVoteAmount,
   getVote,
 
   isVoteTransaction,

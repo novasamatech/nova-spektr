@@ -1,12 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type Chain, type Wallet } from '@/shared/core';
 import { type AccountId } from '@/shared/polkadotjs-schemas';
 import { type AnyAccount, type MultisigOperation } from '@/domains/network';
 
 import { Details } from './Details';
+
+const voteState = vi.hoisted(() => ({ vote: null as unknown }));
 
 const stores = vi.hoisted(() => ({
   walletsStore: Symbol('wallets'),
@@ -22,6 +24,10 @@ vi.mock('effector-react', () => ({
     if (store === stores.resolveWarningStore) return () => 'none';
     return undefined;
   },
+}));
+
+vi.mock('react-i18next', () => ({
+  Trans: ({ components }: { components: Record<string, ReactNode> }) => components.votes,
 }));
 
 vi.mock('@/aggregates/recipient-verification', () => ({
@@ -52,7 +58,7 @@ vi.mock('@/shared/ui', () => ({
 
 vi.mock('@/shared/ui-entities', () => ({
   AccountExplorers: () => null,
-  AssetBalance: () => null,
+  AssetBalance: ({ value }: { value?: { toString: () => string } }) => <span>{value?.toString()}</span>,
   UnknownRecipientBadge: () => null,
   WalletIcon: () => null,
 }));
@@ -79,13 +85,16 @@ vi.mock('@/entities/chain', () => ({
   ChainTitle: () => null,
 }));
 
-vi.mock('@/entities/governance', () => ({
-  TracksDetails: () => null,
-  voteTransactionService: {
-    getAccountVote: () => null,
-    getConviction: () => null,
-  },
-}));
+vi.mock('@/entities/governance', async () => {
+  const { voteTransactionService } = await vi.importActual<{ voteTransactionService: unknown }>(
+    '@/entities/governance/lib/voteTransactionService',
+  );
+
+  return {
+    TracksDetails: () => null,
+    voteTransactionService,
+  };
+});
 
 vi.mock('@/entities/operations', () => ({
   operationDetailsUtils: {
@@ -101,7 +110,7 @@ vi.mock('@/entities/operations', () => ({
     getReferendumId: () => null,
     getSpawner: () => null,
     getUndelegationData: () => Promise.resolve({ votes: undefined, target: undefined }),
-    getVote: () => null,
+    getVote: () => voteState.vote,
   },
 }));
 
@@ -163,11 +172,51 @@ const signer = {
 } as unknown as AnyAccount;
 
 describe('Details', () => {
+  afterEach(() => {
+    voteState.vote = null;
+  });
+
   it('shows signer account instead of signer wallet for multisig operation signatory', () => {
     render(<Details api={{} as never} operation={operation} chain={chain} signatory={signer} />);
 
     expect(screen.getByText('Signer Account')).toBeInTheDocument();
     expect(screen.getByText('Alice Signer')).toBeInTheDocument();
     expect(screen.queryByText('Signer Wallet')).not.toBeInTheDocument();
+  });
+
+  describe('vote details', () => {
+    const renderVotesRow = (vote: unknown) => {
+      voteState.vote = vote;
+      render(<Details api={{} as never} operation={operation} chain={chain} signatory={signer} />);
+    };
+
+    it('shows the decision and conviction-weighted votes of a standard vote', () => {
+      renderVotesRow({ Standard: { balance: '1,000', vote: { aye: true, conviction: 'Locked2x' } } });
+
+      expect(screen.getByText('operation.details.votes')).toBeInTheDocument();
+      expect(screen.getByText('governance.referendum.aye')).toBeInTheDocument();
+      expect(screen.getByText('2000')).toBeInTheDocument();
+    });
+
+    it('shows a split vote as split with aye + nay', () => {
+      renderVotesRow({ Split: { aye: '1,000,000,000,000', nay: '500,000,000,000' } });
+
+      expect(screen.getByText('governance.referendum.split')).toBeInTheDocument();
+      expect(screen.getByText('1500000000000')).toBeInTheDocument();
+    });
+
+    it('shows a split-abstain vote as abstain with aye + nay + abstain', () => {
+      renderVotesRow({ SplitAbstain: { aye: '1,000', nay: '500', abstain: '250' } });
+
+      expect(screen.getByText('governance.referendum.abstain')).toBeInTheDocument();
+      expect(screen.getByText('1750')).toBeInTheDocument();
+    });
+
+    it('omits the votes row for an unknown vote shape instead of throwing', () => {
+      renderVotesRow({ Other: { balance: '1,000' } });
+
+      expect(screen.queryByText('operation.details.votes')).not.toBeInTheDocument();
+      expect(screen.getByText('Signer Account')).toBeInTheDocument();
+    });
   });
 });

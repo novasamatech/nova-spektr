@@ -22,6 +22,8 @@ export const GovernanceVoteDetails = ({ operation }: Props) => {
 
   const referendumId = operationDetailsUtils.getReferendumId(operation);
   const vote = operationDetailsUtils.getVote(operation);
+  const voteDecision = vote ? voteTransactionService.getDecision(vote) : null;
+  const voteValue = vote ? voteTransactionService.getVotes(vote) : null;
 
   if (referendumId) {
     result.push(
@@ -31,19 +33,19 @@ export const GovernanceVoteDetails = ({ operation }: Props) => {
     );
   }
 
-  if (vote) {
+  if (voteDecision && voteValue) {
     result.push(
       <DetailRow label={t('operation.details.votes')} className="text-text-secondary">
         <FootnoteText className="text-text-secondary">
           <>
-            <span className="uppercase">{t(`governance.referendum.${voteTransactionService.getDecision(vote)}`)}</span>:{' '}
+            <span className="uppercase">{t(`governance.referendum.${voteDecision}`)}</span>:{' '}
             <Trans
               t={t}
               i18nKey="governance.addDelegation.votesValue"
               components={{
                 votes: (
                   <AssetBalance
-                    value={voteTransactionService.getVotes(vote)}
+                    value={voteValue}
                     asset={defaultAsset}
                     showSymbol={false}
                     className="text-text-secondary"

@@ -1,6 +1,6 @@
 # Multisig Operations
 
-> Part of the [Feature Map](../README.md) — Last reviewed: 2026-11-05
+> Part of the [Feature Map](../README.md) — Last reviewed: 2026-12-21
 
 ## Overview
 
@@ -86,7 +86,7 @@ panel. Unrecognised or still-undecoded calls fall back to a generic presentation
 | **Vested transfer**        | vested transfer (also inside a batch)                                                                                                | "Vested transfer" with the locked amount                                                                        |
 | **Vesting claim**          | claiming the already-vested part of a vesting lock                                                                                   | "Claim vested" — carries no amount of its own (the network decides how much unlocks)                            |
 | **Staking**                | Start Staking (bond), Change Validators (nominate), Stake More, Unstake, Restake, Withdraw Unstaked (redeem), Set reward destination | each with its own title/icon and, where relevant, amount                                                        |
-| **Governance**             | Vote, Remove vote, Unlock, Delegate, Revoke delegation, Edit Delegation                                                              | each with its own title/icon; vote shows the conviction amount                                                  |
+| **Governance**             | Vote, Remove vote, Unlock, Delegate, Revoke delegation, Edit Delegation                                                              | each with its own title/icon; a vote's details show its decision and votes                                      |
 | **Proxy management**       | Add proxy, Create pure proxy, Revoke proxy, Revoke pure proxy                                                                        | "…delegated authority (proxy)" titles; details show delegate/revoke target and access type                      |
 | **Edit flexible multisig** | swapping the controller of a flexible multisig                                                                                       | a dedicated card — see below                                                                                    |
 | **Verify proxy**           | a marker remark proving control of a proxied wallet                                                                                  | a dedicated card — see below                                                                                    |
