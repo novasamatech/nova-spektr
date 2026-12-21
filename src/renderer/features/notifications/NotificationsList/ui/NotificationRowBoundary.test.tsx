@@ -5,11 +5,16 @@ import { type Notification } from '@/shared/core';
 
 import { NotificationRowBoundary } from './NotificationRowBoundary';
 
-vi.mock('@/shared/i18n', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
-}));
+// Resolves keys against the real en.json so a key that has no copy renders as the raw key and fails the test.
+vi.mock('@/shared/i18n', async () => {
+  const { translateFromLocale } = await vi.importActual<{ translateFromLocale: (key: string) => string }>(
+    '@/shared/mocks/i18n',
+  );
 
-const FALLBACK_KEY = 'notifications.rowUnavailable';
+  return { useI18n: () => ({ t: translateFromLocale }) };
+});
+
+const FALLBACK_TEXT = "This notification can't be displayed";
 const BROKEN_ID = 2;
 
 const createNotification = (id: number) => ({ id }) as unknown as Notification;
@@ -49,7 +54,7 @@ describe('NotificationRowBoundary', () => {
     expect(screen.getByText('row 1')).toBeInTheDocument();
     expect(screen.getByText('row 3')).toBeInTheDocument();
     expect(screen.queryByText(`row ${BROKEN_ID}`)).not.toBeInTheDocument();
-    expect(screen.getAllByText(FALLBACK_KEY)).toHaveLength(1);
+    expect(screen.getAllByText(FALLBACK_TEXT)).toHaveLength(1);
     expect(consoleError).toHaveBeenCalledWith(
       '[notifications] notification failed to render',
       { id: BROKEN_ID },

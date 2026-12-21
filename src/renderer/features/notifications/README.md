@@ -1,6 +1,6 @@
 # Notifications
 
-> Part of the [Feature Map](../README.md) — Last reviewed: 2026-11-05
+> Part of the [Feature Map](../README.md) — Last reviewed: 2026-12-21
 
 ## Overview
 

@@ -2412,9 +2412,11 @@
       "remove": "Remove vote",
       "requested": "Requested: {amount} {asset}",
       "revote": "Revote",
+      "split": "Split",
       "support": "Support",
       "threshold": "Threshold",
       "timeline": "Timeline",
+      "unknown": "Unknown",
       "vote": "Vote",
       "votedTokens": "{voted} of {total} {asset}",
       "votes_one": "{votes} vote",
@@ -2470,7 +2472,6 @@
     "revokeDelegation": {
       "title": "Revoke delegation on"
     },
-    "rowUnavailable": "This notification can't be displayed",
     "searchPlaceholder": "Search",
     "timeline": {
       "status": {
@@ -2742,6 +2743,7 @@
     "emptySearchTitle": "Nothing was found",
     "noNotificationsDescription": "You don't have notifications yet",
     "dateRangePlaceholder": "Filter by date",
+    "rowUnavailable": "This notification can't be displayed",
     "searchPlaceholder": "Search notifications",
     "title": "Notifications",
     "toast": {

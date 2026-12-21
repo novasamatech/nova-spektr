@@ -1,6 +1,6 @@
 # Operations
 
-> Part of the [Feature Map](../README.md) — Last reviewed: 2026-11-20
+> Part of the [Feature Map](../README.md) — Last reviewed: 2026-12-21
 
 ## Overview
 
