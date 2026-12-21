@@ -42,11 +42,13 @@ type SubmitData = {
   description: string;
 };
 
-// Signing is not a local step: the model decides when it may start.
 const enum Step {
   FORM,
   CONFIRMATION,
+  SIGNING,
 }
+
+const AllSteps = [Step.FORM, Step.CONFIRMATION, Step.SIGNING];
 
 export const ApproveTxModal = memo(({ operation, account, api, chain, children }: Props) => {
   const { t } = useI18n();
@@ -74,7 +76,6 @@ export const ApproveTxModal = memo(({ operation, account, api, chain, children }
   const description = useUnit(approveModel.$description);
   const recipientWarning = useUnit(approveModel.$recipientWarning);
   const riskAcknowledged = useUnit(approveModel.$isRiskAcknowledged);
-  const isSigning = useUnit(approveModel.$isSigning);
 
   const transaction = operation.transaction;
   const transactionTitle = getMultisigSignOperationTitle(isXcmTransaction(transaction), t, approveTx?.type, operation);
@@ -86,7 +87,7 @@ export const ApproveTxModal = memo(({ operation, account, api, chain, children }
     if (open) {
       approveModel.flow.open({ chain, operation, account });
       setIsModalOpen(true);
-    } else if (isSigning) {
+    } else if (activeStep === Step.SIGNING) {
       setShowConfirm(true);
     } else {
       approveModel.flow.close({ chain, operation, account });
@@ -102,6 +103,10 @@ export const ApproveTxModal = memo(({ operation, account, api, chain, children }
     setActiveStep(Step.FORM);
     setIsModalOpen(false);
     setShowConfirm(false);
+  };
+
+  const goBack = () => {
+    setActiveStep(AllSteps.indexOf(activeStep) - 1);
   };
 
   const onSignResult = (signature: HexString[], payload: Uint8Array[]) => {
@@ -124,7 +129,7 @@ export const ApproveTxModal = memo(({ operation, account, api, chain, children }
 
   const handleConfirm = () => {
     if (valid) {
-      approveModel.startSigning();
+      setActiveStep(Step.SIGNING);
     } else {
       toggleFeeModal();
     }
@@ -164,7 +169,7 @@ export const ApproveTxModal = memo(({ operation, account, api, chain, children }
               onSubmit={onFormSubmit}
             />
           )}
-          {activeStep === Step.CONFIRMATION && !isSigning && (
+          {activeStep === Step.CONFIRMATION && (
             <Confirmation
               operation={operation}
               multisigAccount={account}
@@ -186,11 +191,11 @@ export const ApproveTxModal = memo(({ operation, account, api, chain, children }
             />
           )}
 
-          {isSigning && signingPayloads && signAccount && (
+          {activeStep === Step.SIGNING && signingPayloads && signAccount && (
             <SigningSwitch
               signerWallet={wallets.find(w => w.id === signAccount.walletId)}
               signingPayloads={signingPayloads}
-              onGoBack={() => approveModel.cancelSigning()}
+              onGoBack={goBack}
               onResult={onSignResult}
             />
           )}

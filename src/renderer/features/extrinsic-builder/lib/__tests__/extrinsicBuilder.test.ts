@@ -189,7 +189,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         balances: { transfer: { hex: '0xabcd' } },
       });
 
-      const result = encodeCallData(api, 'balances', 'transfer', ['dest', '100'], [], null);
+      const result = encodeCallData(api, 'balances', 'transfer', ['dest', '100']);
 
       expect(result).toBe('0xabcd');
     });
@@ -197,13 +197,13 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
     it('should return null for non-existent pallet', () => {
       const api = createMockApi({});
 
-      expect(encodeCallData(api, 'nope', 'call', [], [], null)).toBeNull();
+      expect(encodeCallData(api, 'nope', 'call', [])).toBeNull();
     });
 
     it('should return null for non-existent call', () => {
       const api = createMockApi({ balances: { transfer: {} } });
 
-      expect(encodeCallData(api, 'balances', 'nope', [], [], null)).toBeNull();
+      expect(encodeCallData(api, 'balances', 'nope', [])).toBeNull();
     });
 
     it('should convert balance args using formatAmount', () => {
@@ -281,7 +281,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         },
       ];
 
-      encodeCallData(api, 'system', 'remark', [{ variant: 'System', values: {} }], argDefs, null);
+      encodeCallData(api, 'system', 'remark', [{ variant: 'System', values: {} }], argDefs);
 
       expect(capturedArgs[0]).toBe('System');
     });
@@ -316,7 +316,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         },
       ];
 
-      encodeCallData(api, 'xcm', 'send', [{ variant: 'V3', values: { location: '42' } }], argDefs, null);
+      encodeCallData(api, 'xcm', 'send', [{ variant: 'V3', values: { location: '42' } }], argDefs);
 
       expect(capturedArgs[0]).toEqual({ V3: '42' });
     });
@@ -354,7 +354,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         },
       ];
 
-      encodeCallData(api, 'xcm', 'send', [{ variant: 'V2', values: { parents: '1', interior: '0' } }], argDefs, null);
+      encodeCallData(api, 'xcm', 'send', [{ variant: 'V2', values: { parents: '1', interior: '0' } }], argDefs);
 
       expect(capturedArgs[0]).toEqual({ V2: { parents: '1', interior: '0' } });
     });
@@ -383,7 +383,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         },
       ];
 
-      encodeCallData(api, 'staking', 'nominate', [{ enabled: true, inner: '5GrwvaEF...' }], argDefs, null);
+      encodeCallData(api, 'staking', 'nominate', [{ enabled: true, inner: '5GrwvaEF...' }], argDefs);
 
       expect(capturedArgs[0]).toBe('5GrwvaEF...');
     });
@@ -412,7 +412,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         },
       ];
 
-      encodeCallData(api, 'staking', 'nominate', [{ enabled: false, inner: '' }], argDefs, null);
+      encodeCallData(api, 'staking', 'nominate', [{ enabled: false, inner: '' }], argDefs);
 
       expect(capturedArgs[0]).toBeNull();
     });
@@ -481,7 +481,6 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
           ],
         ],
         argDefs,
-        null,
       );
 
       expect(capturedArgs[0]).toEqual(['1', null]);
@@ -571,7 +570,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
       // No argDefs — triggers convertUnknownArg via "unknown" kind fallback
       const argDefs = [{ name: 'val', typeDef: { kind: 'unknown' as const, typeName: 'SomeType' } }];
 
-      encodeCallData(api, 'test', 'call', [{ variant: 'Transfer', values: { dest: 'alice' } }], argDefs, null);
+      encodeCallData(api, 'test', 'call', [{ variant: 'Transfer', values: { dest: 'alice' } }], argDefs);
 
       expect(capturedArgs[0]).toEqual({ Transfer: 'alice' });
     });
@@ -591,7 +590,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
 
       const argDefs = [{ name: 'val', typeDef: { kind: 'unknown' as const, typeName: 'X' } }];
 
-      encodeCallData(api, 'test', 'call', [{ variant: 'None', values: {} }], argDefs, null);
+      encodeCallData(api, 'test', 'call', [{ variant: 'None', values: {} }], argDefs);
 
       expect(capturedArgs[0]).toBe('None');
     });
@@ -611,10 +610,10 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
 
       const argDefs = [{ name: 'val', typeDef: { kind: 'unknown' as const, typeName: 'Y' } }];
 
-      encodeCallData(api, 'test', 'call', [{ enabled: true, inner: 'hello' }], argDefs, null);
+      encodeCallData(api, 'test', 'call', [{ enabled: true, inner: 'hello' }], argDefs);
       expect(capturedArgs[0]).toBe('hello');
 
-      encodeCallData(api, 'test', 'call', [{ enabled: false, inner: 'hello' }], argDefs, null);
+      encodeCallData(api, 'test', 'call', [{ enabled: false, inner: 'hello' }], argDefs);
       expect(capturedArgs[0]).toBeNull();
     });
 
@@ -644,7 +643,6 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
           ],
         ],
         argDefs,
-        null,
       );
 
       expect(capturedArgs[0]).toEqual(['A', { B: 'y' }]);
@@ -665,7 +663,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
 
       const argDefs = [{ name: 'val', typeDef: { kind: 'unknown' as const, typeName: 'W' } }];
 
-      encodeCallData(api, 'test', 'call', [{ foo: { variant: 'X', values: {} }, bar: 'plain' }], argDefs, null);
+      encodeCallData(api, 'test', 'call', [{ foo: { variant: 'X', values: {} }, bar: 'plain' }], argDefs);
 
       expect(capturedArgs[0]).toEqual({ foo: 'X', bar: 'plain' });
     });
@@ -721,7 +719,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         }),
       };
 
-      const result = parseCallData(api, '0xabcd', null);
+      const result = parseCallData(api, '0xabcd');
 
       expect(result).not.toBeNull();
       expect(result!.pallet).toBe('xcm');
@@ -776,7 +774,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         }),
       };
 
-      const result = parseCallData(api, '0x1234', null);
+      const result = parseCallData(api, '0x1234');
 
       expect(result).not.toBeNull();
       // Should NOT be hex bytes — should be parsed as array of enum elements
@@ -833,7 +831,7 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
         }),
       };
 
-      const result = parseCallData(api, '0xbeef', null);
+      const result = parseCallData(api, '0xbeef');
 
       expect(result).not.toBeNull();
       // Some(accountId) → { enabled: true, inner: address_string }
@@ -963,8 +961,8 @@ describe('features/extrinsic-builder/lib/extrinsicBuilder', () => {
     it('should return null for invalid hex', () => {
       const api = createMockApi({});
 
-      expect(parseCallData(api, '', null)).toBeNull();
-      expect(parseCallData(api, 'not-hex', null)).toBeNull();
+      expect(parseCallData(api, '')).toBeNull();
+      expect(parseCallData(api, 'not-hex')).toBeNull();
     });
   });
 });

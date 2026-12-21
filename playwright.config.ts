@@ -50,5 +50,5 @@ export default defineConfig({
   ],
 
   timeout: 60000,
-  globalSetup: './tests/system/warmup.ts',
+  globalSetup: './scripts/updateTestData.js',
 });

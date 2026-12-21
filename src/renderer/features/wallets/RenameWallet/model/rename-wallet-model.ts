@@ -4,7 +4,7 @@ import { storageService } from '@/shared/api/storage';
 import { type LocalContact, type Wallet, AccountNameType } from '@/shared/core';
 import { createForm } from '@/shared/forms/createForm';
 import { type ValidationError } from '@/shared/forms/types';
-import { getNameComparisonKey, sanitizeDisplayName, toAddress } from '@/shared/lib/utils';
+import { toAddress } from '@/shared/lib/utils';
 import { type AnyAccount, accountService, accounts } from '@/domains/network';
 import { contactModel } from '@/entities/contact';
 import { walletModel, walletUtils } from '@/entities/wallet';
@@ -25,35 +25,6 @@ type SourceParams = {
   wallets: Wallet[];
 };
 
-// Compares with the stored name as it is, so that submitting an unchanged name in
-// an old form still saves its sanitized form.
-const isSameWalletName = (name: string, wallet: Wallet): boolean => {
-  return name.toLowerCase() === wallet.name.toLowerCase();
-};
-
-const validateWalletName = (value: string, params: SourceParams): ValidationError[] => {
-  const errors: ValidationError[] = [];
-  const name = sanitizeDisplayName(value);
-
-  if (!name) {
-    errors.push({ message: 'walletDetails.common.nameRequiredError' });
-    return errors;
-  }
-
-  // An unchanged name passes even when another wallet already shares its key
-  const isUnchanged = name.toLowerCase() === sanitizeDisplayName(params.walletToEdit.name).toLowerCase();
-  const nameKey = getNameComparisonKey(name);
-  // The edited wallet may come with a resolved name that differs from its stored one
-  const otherWallets = params.wallets.filter((wallet) => wallet.id !== params.walletToEdit.id);
-  const isUnique = otherWallets.every((wallet) => getNameComparisonKey(wallet.name) !== nameKey);
-
-  if (!isUnchanged && !isUnique) {
-    errors.push({ message: 'walletDetails.common.nameExistsError' });
-  }
-
-  return errors;
-};
-
 const $walletForm = createForm<{ name: string }>({
   fields: {
     name: {
@@ -63,7 +34,23 @@ const $walletForm = createForm<{ name: string }>({
           walletToEdit: $walletToEdit,
           wallets: walletModel.$wallets,
         }),
-        fn: (value: string, _: unknown, params: SourceParams) => validateWalletName(value, params),
+        fn: (value: string, _: unknown, params: SourceParams): ValidationError[] => {
+          const errors: ValidationError[] = [];
+
+          if (!value) {
+            errors.push({ message: 'walletDetails.common.nameRequiredError' });
+            return errors;
+          }
+
+          const isSameName = value.toLowerCase() === params.walletToEdit.name.toLowerCase();
+          const isUnique = params.wallets.every((wallet) => wallet.name.toLowerCase() !== value.toLowerCase());
+
+          if (!isSameName && !isUnique) {
+            errors.push({ message: 'walletDetails.common.nameExistsError' });
+          }
+
+          return errors;
+        },
       }),
     },
   },
@@ -142,21 +129,14 @@ sample({
   target: $walletForm.fields.name.change,
 });
 
-// The typed name is sanitized once here; the wallet, its accounts and the synced
-// local contact all receive this value.
-const submittedName = sample({
-  clock: $walletForm.submit.doneData,
-  fn: ({ name }) => sanitizeDisplayName(name),
-});
-
 sample({
-  clock: submittedName,
+  clock: $walletForm.submit.doneData,
   source: $walletToEdit,
-  filter: (walletToEdit: Wallet | null, name): boolean => {
+  filter: (walletToEdit: Wallet | null, { name }): boolean => {
     if (!walletToEdit) return false;
-    return !isSameWalletName(name, walletToEdit);
+    return name.toLowerCase() !== walletToEdit.name.toLowerCase();
   },
-  fn: (walletToEdit, name) => {
+  fn: (walletToEdit, { name }) => {
     const wallet = walletToEdit!;
     const accounts = walletUtils.isPolkadotVault(wallet)
       ? wallet.accounts
@@ -168,11 +148,11 @@ sample({
 });
 
 sample({
-  clock: submittedName,
+  clock: $walletForm.submit.doneData,
   source: $walletToEdit,
-  filter: (walletToEdit: Wallet | null, name): boolean => {
+  filter: (walletToEdit: Wallet | null, { name }): boolean => {
     if (!walletToEdit) return false;
-    return isSameWalletName(name, walletToEdit);
+    return name.toLowerCase() === walletToEdit.name.toLowerCase();
   },
   target: attach({
     source: $callbacks,
@@ -217,6 +197,5 @@ export const renameWalletModel = {
 
   __test: {
     syncContactsOnWalletRenameFx,
-    validateWalletName,
   },
 };

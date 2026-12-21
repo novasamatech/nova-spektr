@@ -1,5 +1,3 @@
-import { removeFormatChars } from './strings';
-
 type CorrectKeys<T extends object> = {
   [K in keyof T]: T[K] extends string | number | undefined | null ? K : never;
 }[keyof T];
@@ -17,8 +15,7 @@ const emptyMeta = <M extends object>(): M => {
 };
 
 /**
- * Performs searching by query and sort using weight of each field. Format
- * characters are ignored in the query and in the searched fields.
+ * Performs searching by query and sort using weight of each field
  *
  * @param records - List of objects
  * @param getMeta - List of additional info, associated with given record by
@@ -35,12 +32,11 @@ export const performSearch = <const T extends object, const M extends object = R
   queryMinLength,
   weights,
 }: Params<T, M>) => {
-  const normalizedQuery = removeFormatChars(query).toLowerCase();
-
-  if (normalizedQuery === '' || (queryMinLength && normalizedQuery.length < queryMinLength)) {
+  if (query === '' || (queryMinLength && query.length < queryMinLength)) {
     return records;
   }
 
+  const normalizedQuery = query.toLowerCase();
   const keys = Object.keys(weights) as CorrectKeys<T & M>[];
 
   const filteredList: T[] = [];
@@ -59,7 +55,7 @@ export const performSearch = <const T extends object, const M extends object = R
       switch (typeof field) {
         case 'string':
         case 'number': {
-          const value = removeFormatChars(field.toString()).toLowerCase();
+          const value = field.toString().toLowerCase();
           const result = value.indexOf(normalizedQuery);
 
           if (result === -1) {

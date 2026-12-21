@@ -4,14 +4,7 @@ import { t } from 'i18next';
 import { not } from 'patronum';
 
 import { type Contact, type LocalContact } from '@/shared/core';
-import {
-  getNameComparisonKey,
-  isValidContactName,
-  sanitizeDisplayName,
-  toAccountId,
-  toAddress,
-  validateAddress,
-} from '@/shared/lib/utils';
+import { isValidContactName, sanitizeDisplayName, toAccountId, toAddress, validateAddress } from '@/shared/lib/utils';
 import { contactModel } from '@/entities/contact';
 
 type ContactFormFields = {
@@ -22,9 +15,9 @@ type ContactFormFields = {
 function validateNameUnique(value: string, _: unknown, contacts: Contact[]): boolean {
   if (!value) return true;
 
-  const nameKey = getNameComparisonKey(value);
+  const sanitized = sanitizeDisplayName(value);
 
-  return contacts.every((contact) => getNameComparisonKey(contact.name) !== nameKey);
+  return contacts.every((contact) => sanitizeDisplayName(contact.name).toLowerCase() !== sanitized.toLowerCase());
 }
 
 function validateAddressUnique(value: string, _: unknown, contacts: Contact[]): boolean {
@@ -42,14 +35,12 @@ function validateNameUniqueEdit(
 ): boolean {
   if (!value) return true;
 
-  // An unchanged name passes even when another contact already shares its key
-  const isUnchanged =
-    sanitizeDisplayName(value).toLowerCase() === sanitizeDisplayName(params.contactToEdit.name).toLowerCase();
-  if (isUnchanged) return true;
+  const sanitized = sanitizeDisplayName(value).toLowerCase();
+  const sanitizedOriginal = sanitizeDisplayName(params.contactToEdit.name).toLowerCase();
+  const isSameName = sanitized === sanitizedOriginal;
+  const isUnique = params.contacts.every((contact) => sanitizeDisplayName(contact.name).toLowerCase() !== sanitized);
 
-  const otherContacts = params.contacts.filter((contact) => contact.id !== params.contactToEdit.id);
-
-  return validateNameUnique(value, _, otherContacts);
+  return isSameName || isUnique;
 }
 
 function validateAddressUniqueEdit(
