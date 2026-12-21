@@ -7,17 +7,11 @@ import { OperationRowBoundary } from './OperationRowBoundary';
 
 // Resolves keys against the real en.json so a key that has no copy renders as the raw key and fails the test.
 vi.mock('@/shared/i18n', async () => {
-  const { default: enLocale } = await vi.importActual<{ default: unknown }>('@/shared/i18n/locales/en.json');
-  const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-  const translate = (key: string) => {
-    const copy = key
-      .split('.')
-      .reduce<unknown>((node, segment) => (isRecord(node) ? node[segment] : undefined), enLocale);
+  const { translateFromLocale } = await vi.importActual<{ translateFromLocale: (key: string) => string }>(
+    '@/shared/mocks/i18n',
+  );
 
-    return typeof copy === 'string' ? copy : key;
-  };
-
-  return { useI18n: () => ({ t: translate }) };
+  return { useI18n: () => ({ t: translateFromLocale }) };
 });
 
 const FALLBACK_TEXT = "This operation can't be displayed";

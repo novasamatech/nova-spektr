@@ -6,14 +6,12 @@ import { type MultisigOperation } from '@/domains/network';
 
 import { GovernanceVoteDetails } from './GovernanceVoteDetails';
 
-const voteState = vi.hoisted(() => ({ vote: null as unknown }));
+const state = vi.hoisted(() => ({ vote: null as unknown, referendumId: null as string | null }));
+
+const voteDetailRow = vi.hoisted(() => vi.fn(() => <span data-testid="vote-detail-row" />));
 
 vi.mock('effector-react', () => ({
   useUnit: () => ({}),
-}));
-
-vi.mock('react-i18next', () => ({
-  Trans: ({ components }: { components: Record<string, ReactNode> }) => components.votes,
 }));
 
 vi.mock('@/shared/i18n', () => ({
@@ -30,70 +28,45 @@ vi.mock('@/shared/ui', () => ({
   FootnoteText: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 
-vi.mock('@/shared/ui-entities', () => ({
-  AssetBalance: ({ value }: { value?: { toString: () => string } }) => <span>{value?.toString()}</span>,
-}));
-
-vi.mock('@/entities/governance', async () => {
-  const { voteTransactionService } = await vi.importActual<{ voteTransactionService: unknown }>(
-    '@/entities/governance/lib/voteTransactionService',
-  );
-
-  return { voteTransactionService };
-});
-
-// Loaded by the real voteTransactionService; the full module pulls in network models.
-vi.mock('@/entities/transaction', () => ({
-  isProxyTransaction: () => false,
-}));
-
 vi.mock('@/entities/network', () => ({
   networkModel: { $chains: null },
 }));
 
 vi.mock('@/entities/operations', () => ({
   operationDetailsUtils: {
-    getReferendumId: () => null,
-    getVote: () => voteState.vote,
+    getReferendumId: () => state.referendumId,
+    getVote: () => state.vote,
   },
+}));
+
+vi.mock('@/widgets/vote-details', () => ({
+  VoteDetailRow: voteDetailRow,
 }));
 
 const operation = { id: 'operation-id', chainId: '0x00' } as unknown as MultisigOperation;
 
-const renderWithVote = (vote: unknown) => {
-  voteState.vote = vote;
-  render(<GovernanceVoteDetails operation={operation} />);
-};
-
 describe('GovernanceVoteDetails', () => {
   afterEach(() => {
-    voteState.vote = null;
+    state.vote = null;
+    state.referendumId = null;
+    voteDetailRow.mockClear();
   });
 
-  it('shows the decision and conviction-weighted votes of a standard vote', () => {
-    renderWithVote({ Standard: { balance: '1,000', vote: { vote: 'Nay', conviction: 'Locked3x' } } });
+  it('shows the referendum and the votes row of a vote call', () => {
+    const vote = { SplitAbstain: { aye: '999', nay: '0', abstain: '1' } };
+    state.vote = vote;
+    state.referendumId = '1500';
 
-    expect(screen.getByText('governance.referendum.nay')).toBeInTheDocument();
-    expect(screen.getByText('3000')).toBeInTheDocument();
+    render(<GovernanceVoteDetails operation={operation} />);
+
+    expect(screen.getByText('#1500')).toBeInTheDocument();
+    expect(screen.getByTestId('vote-detail-row')).toBeInTheDocument();
+    expect(voteDetailRow).toHaveBeenCalledWith(expect.objectContaining({ vote }), undefined);
   });
 
-  it('shows a split vote as split with aye + nay', () => {
-    renderWithVote({ Split: { aye: '1,000', nay: '500' } });
+  it('shows no votes row for a call without a vote', () => {
+    render(<GovernanceVoteDetails operation={operation} />);
 
-    expect(screen.getByText('governance.referendum.split')).toBeInTheDocument();
-    expect(screen.getByText('1500')).toBeInTheDocument();
-  });
-
-  it('shows a split-abstain vote as abstain with aye + nay + abstain', () => {
-    renderWithVote({ SplitAbstain: { aye: '0', nay: '0', abstain: '4,000' } });
-
-    expect(screen.getByText('governance.referendum.abstain')).toBeInTheDocument();
-    expect(screen.getByText('4000')).toBeInTheDocument();
-  });
-
-  it('renders nothing for an unknown vote shape instead of throwing', () => {
-    renderWithVote({ Other: {} });
-
-    expect(screen.queryByText('operation.details.votes')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vote-detail-row')).not.toBeInTheDocument();
   });
 });

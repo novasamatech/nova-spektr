@@ -1,4 +1,3 @@
-import { BN_ZERO } from '@polkadot/util';
 import { useGate, useStoreMap, useUnit } from 'effector-react';
 import { type ReactNode } from 'react';
 import { Trans } from 'react-i18next';
@@ -65,12 +64,19 @@ export const Confirmation = ({ id = 0, secondaryActionButton, hideSignButton, on
 
   const vote = voteTransactionService.getVote(coreTx);
 
+  // The app builds this vote itself, so a vote it cannot read is a bug: say so instead of showing zero.
+  const accountVote = voteTransactionService.toAccountVote(vote);
+  if (!accountVote) {
+    console.error('[referendum-vote] confirmation got a vote it cannot read', vote);
+  }
+
   const decision = voteTransactionService.getDecision(vote);
-  const conviction = voteTransactionService.isStandardVote(vote) ? vote.Standard.vote.conviction : 'None';
-  const amount = voteTransactionService.getVoteAmount(vote) ?? BN_ZERO;
+  const conviction = accountVote ? votingService.getAccountVoteConviction(accountVote) : 'None';
+  const amount = accountVote && votingService.calculateAccountVoteAmount(accountVote);
+  const votingPower = accountVote && votingService.calculateAccountVotePower(accountVote);
+  const unknownValue = t('governance.referendum.unknown');
 
   const initialConviction = existingVote ? votingService.getAccountVoteConviction(existingVote) : 'None';
-  const votingPower = votingService.calculateVotingPower(amount, conviction);
 
   const locksForAddress = getLocksForAccount(initiator.accountId, trackLocks);
 
@@ -85,19 +91,25 @@ export const Confirmation = ({ id = 0, secondaryActionButton, hideSignButton, on
 
         <Box direction="column" horizontalAlign="center" gap={1}>
           <LargeTitleText as="p" className="font-manrope">
-            <Trans
-              t={t}
-              i18nKey="general.actions.multiply"
-              values={{ multiplier: votingService.getConvictionMultiplier(conviction) }}
-              components={{
-                balance: <AssetBalance className="text-large-title" value={amount} asset={asset} />,
-              }}
-            />
+            {amount ? (
+              <Trans
+                t={t}
+                i18nKey="general.actions.multiply"
+                values={{ multiplier: votingService.getConvictionMultiplier(conviction) }}
+                components={{
+                  balance: <AssetBalance className="text-large-title" value={amount} asset={asset} />,
+                }}
+              />
+            ) : (
+              unknownValue
+            )}
           </LargeTitleText>
 
-          <HeadlineText className="text-text-tertiary">
-            <AssetBalance className="text-headline text-text-tertiary" value={votingPower} asset={asset} />
-          </HeadlineText>
+          {votingPower && (
+            <HeadlineText className="text-text-tertiary">
+              <AssetBalance className="text-headline text-text-tertiary" value={votingPower} asset={asset} />
+            </HeadlineText>
+          )}
         </Box>
       </div>
 
@@ -112,11 +124,11 @@ export const Confirmation = ({ id = 0, secondaryActionButton, hideSignButton, on
         resultTx={confirm.meta.tx}
         coreTx={confirm.meta.coreTx}
       >
-        {decision && (
-          <DetailRow label={t('governance.vote.field.decision')}>{t(`governance.referendum.${decision}`)}</DetailRow>
-        )}
+        <DetailRow label={t('governance.vote.field.decision')}>
+          {decision ? t(`governance.referendum.${decision}`) : unknownValue}
+        </DetailRow>
         <DetailRow label={t('governance.vote.field.governanceLock')} wrapperClassName="items-start">
-          <LockValueDiff from={locksForAddress} to={amount} asset={asset} />
+          {amount ? <LockValueDiff from={locksForAddress} to={amount} asset={asset} /> : unknownValue}
         </DetailRow>
         <DetailRow wrapperClassName="items-start" label={t('governance.vote.field.lockingPeriod')}>
           <LockPeriodDiff from={initialConviction} to={conviction} lockPeriods={lockPeriods} />

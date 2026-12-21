@@ -26,10 +26,6 @@ vi.mock('effector-react', () => ({
   },
 }));
 
-vi.mock('react-i18next', () => ({
-  Trans: ({ components }: { components: Record<string, ReactNode> }) => components.votes,
-}));
-
 vi.mock('@/aggregates/recipient-verification', () => ({
   recipientVerificationModel: { $resolveWarning: stores.resolveWarningStore },
 }));
@@ -58,7 +54,7 @@ vi.mock('@/shared/ui', () => ({
 
 vi.mock('@/shared/ui-entities', () => ({
   AccountExplorers: () => null,
-  AssetBalance: ({ value }: { value?: { toString: () => string } }) => <span>{value?.toString()}</span>,
+  AssetBalance: () => null,
   UnknownRecipientBadge: () => null,
   WalletIcon: () => null,
 }));
@@ -85,16 +81,15 @@ vi.mock('@/entities/chain', () => ({
   ChainTitle: () => null,
 }));
 
-vi.mock('@/entities/governance', async () => {
-  const { voteTransactionService } = await vi.importActual<{ voteTransactionService: unknown }>(
-    '@/entities/governance/lib/voteTransactionService',
-  );
+vi.mock('@/entities/governance', () => ({
+  TracksDetails: () => null,
+}));
 
-  return {
-    TracksDetails: () => null,
-    voteTransactionService,
-  };
-});
+const voteDetailRow = vi.hoisted(() => vi.fn(() => <span data-testid="vote-detail-row" />));
+
+vi.mock('@/widgets/vote-details', () => ({
+  VoteDetailRow: voteDetailRow,
+}));
 
 vi.mock('@/entities/operations', () => ({
   operationDetailsUtils: {
@@ -184,39 +179,13 @@ describe('Details', () => {
     expect(screen.queryByText('Signer Wallet')).not.toBeInTheDocument();
   });
 
-  describe('vote details', () => {
-    const renderVotesRow = (vote: unknown) => {
-      voteState.vote = vote;
-      render(<Details api={{} as never} operation={operation} chain={chain} signatory={signer} />);
-    };
+  it('shows the votes row for a vote call', () => {
+    const vote = { Split: { aye: '1,000', nay: '500' } };
+    voteState.vote = vote;
 
-    it('shows the decision and conviction-weighted votes of a standard vote', () => {
-      renderVotesRow({ Standard: { balance: '1,000', vote: { aye: true, conviction: 'Locked2x' } } });
+    render(<Details api={{} as never} operation={operation} chain={chain} signatory={signer} />);
 
-      expect(screen.getByText('operation.details.votes')).toBeInTheDocument();
-      expect(screen.getByText('governance.referendum.aye')).toBeInTheDocument();
-      expect(screen.getByText('2000')).toBeInTheDocument();
-    });
-
-    it('shows a split vote as split with aye + nay', () => {
-      renderVotesRow({ Split: { aye: '1,000,000,000,000', nay: '500,000,000,000' } });
-
-      expect(screen.getByText('governance.referendum.split')).toBeInTheDocument();
-      expect(screen.getByText('1500000000000')).toBeInTheDocument();
-    });
-
-    it('shows a split-abstain vote as abstain with aye + nay + abstain', () => {
-      renderVotesRow({ SplitAbstain: { aye: '1,000', nay: '500', abstain: '250' } });
-
-      expect(screen.getByText('governance.referendum.abstain')).toBeInTheDocument();
-      expect(screen.getByText('1750')).toBeInTheDocument();
-    });
-
-    it('omits the votes row for an unknown vote shape instead of throwing', () => {
-      renderVotesRow({ Other: { balance: '1,000' } });
-
-      expect(screen.queryByText('operation.details.votes')).not.toBeInTheDocument();
-      expect(screen.getByText('Signer Account')).toBeInTheDocument();
-    });
+    expect(screen.getByTestId('vote-detail-row')).toBeInTheDocument();
+    expect(voteDetailRow).toHaveBeenCalledWith(expect.objectContaining({ vote }), undefined);
   });
 });

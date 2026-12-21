@@ -2416,6 +2416,7 @@
       "support": "Support",
       "threshold": "Threshold",
       "timeline": "Timeline",
+      "unknown": "Unknown",
       "vote": "Vote",
       "votedTokens": "{voted} of {total} {asset}",
       "votes_one": "{votes} vote",

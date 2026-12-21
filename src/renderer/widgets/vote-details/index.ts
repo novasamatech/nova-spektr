@@ -1,0 +1,1 @@
+export { VoteDetailRow } from './VoteDetailRow';
