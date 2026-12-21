@@ -1,12 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type Chain, type Wallet } from '@/shared/core';
 import { type AccountId } from '@/shared/polkadotjs-schemas';
 import { type AnyAccount, type MultisigOperation } from '@/domains/network';
 
 import { Details } from './Details';
+
+const voteState = vi.hoisted(() => ({ vote: null as unknown }));
 
 const stores = vi.hoisted(() => ({
   walletsStore: Symbol('wallets'),
@@ -81,10 +83,12 @@ vi.mock('@/entities/chain', () => ({
 
 vi.mock('@/entities/governance', () => ({
   TracksDetails: () => null,
-  voteTransactionService: {
-    getAccountVote: () => null,
-    getConviction: () => null,
-  },
+}));
+
+const voteDetailRow = vi.hoisted(() => vi.fn(() => <span data-testid="vote-detail-row" />));
+
+vi.mock('@/widgets/vote-details', () => ({
+  VoteDetailRow: voteDetailRow,
 }));
 
 vi.mock('@/entities/operations', () => ({
@@ -101,7 +105,7 @@ vi.mock('@/entities/operations', () => ({
     getReferendumId: () => null,
     getSpawner: () => null,
     getUndelegationData: () => Promise.resolve({ votes: undefined, target: undefined }),
-    getVote: () => null,
+    getVote: () => voteState.vote,
   },
 }));
 
@@ -163,11 +167,25 @@ const signer = {
 } as unknown as AnyAccount;
 
 describe('Details', () => {
+  afterEach(() => {
+    voteState.vote = null;
+  });
+
   it('shows signer account instead of signer wallet for multisig operation signatory', () => {
     render(<Details api={{} as never} operation={operation} chain={chain} signatory={signer} />);
 
     expect(screen.getByText('Signer Account')).toBeInTheDocument();
     expect(screen.getByText('Alice Signer')).toBeInTheDocument();
     expect(screen.queryByText('Signer Wallet')).not.toBeInTheDocument();
+  });
+
+  it('shows the votes row for a vote call', () => {
+    const vote = { Split: { aye: '1,000', nay: '500' } };
+    voteState.vote = vote;
+
+    render(<Details api={{} as never} operation={operation} chain={chain} signatory={signer} />);
+
+    expect(screen.getByTestId('vote-detail-row')).toBeInTheDocument();
+    expect(voteDetailRow).toHaveBeenCalledWith(expect.objectContaining({ vote }), undefined);
   });
 });
