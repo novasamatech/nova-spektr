@@ -21,17 +21,23 @@ import { CHAIN_IDS } from './chainIds';
 
 export const WESTEND_ASSET_HUB_NODE = 'wss://westend-asset-hub-rpc.polkadot.io';
 export const WESTEND_ASSET_HUB_HOST = new URL(WESTEND_ASSET_HUB_NODE).host;
+/** The node of the Westend relay chain, the parent of Westend Asset Hub. */
+export const WESTEND_RELAY_HOST = new URL('wss://westend-rpc.polkadot.io').host;
 export const WESTEND_ASSET_HUB_NAME = 'Westend Asset Hub (TESTNET)';
 export const WESTEND_SS58_PREFIX = 42;
 export const WND = 10n ** 12n;
 
 /** Timeouts of the cases that run on live Westend Asset Hub. */
 export const LIVE_TIMEOUT = {
-  /** A whole case: connect, sync metadata, fill a form, confirm (twice with a
-control). */
+  /**
+   * A whole case: connect, sync metadata, fill a form, confirm (twice with a
+   * control).
+   */
   case: 400_000,
-  /** Data read from the chain after boot: operation rows, staking accounts, a
-decoded heavy call. */
+  /**
+   * Data read from the chain after boot: operation rows, staking accounts, a
+   * decoded heavy call.
+   */
   chainData: 120_000,
   /** A form ready to continue: balances and fee loaded. */
   form: 90_000,
@@ -58,8 +64,10 @@ const INDEXER_ORIGIN = 'https://subquery-accounts-prod.novasama-tech.org';
 
 export const toWestendAddress = (accountId: string): string => encodeAddress(accountId, WESTEND_SS58_PREFIX);
 
-/** An api of the test itself (not the app's), to build calls and read
-preconditions. */
+/**
+ * An api of the test itself (not the app's), to build calls and read
+ * preconditions.
+ */
 export const connectWestendAssetHub = async (): Promise<ApiPromise> => {
   return ApiPromise.create({ provider: new WsProvider(WESTEND_ASSET_HUB_NODE), noInitWarn: true });
 };

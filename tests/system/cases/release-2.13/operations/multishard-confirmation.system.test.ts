@@ -11,6 +11,7 @@ import {
   FUNDED_ACCOUNT_IDS,
   LIVE_TIMEOUT,
   WESTEND_ASSET_HUB_HOST,
+  WESTEND_RELAY_HOST,
   WND,
   connectWestendAssetHub,
   routeAccountsIndexer,
@@ -93,7 +94,10 @@ test.describe('Release 2.13 — one confirmation item per shard (#6090)', { tag:
         ...STAKER_ACCOUNT_IDS.map(shardRow),
       ],
       connections: await disabledConnections([CHAIN_IDS.westendAssetHub]),
-      allowedRpcHosts: [WESTEND_ASSET_HUB_HOST],
+      // The shards' stakes load only once the app has connected to the parent relay chain
+      // and stored its runtime metadata: it may connect while the state is seeded, and its
+      // DISABLED connection keeps it off afterwards.
+      allowedRpcHosts: [WESTEND_ASSET_HUB_HOST, WESTEND_RELAY_HOST],
     });
     const stakingPage = await new StakingPage(page, new StakingPageElements()).open();
 
