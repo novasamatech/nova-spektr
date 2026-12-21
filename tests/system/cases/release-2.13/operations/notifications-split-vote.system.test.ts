@@ -62,7 +62,6 @@ const FALLBACK_SCREEN_TEXT = 'Sorry, something went wrong';
 const OPERATION_UNAVAILABLE = "This operation can't be displayed";
 // Labels of the expanded vote details (`operation.details.votes`, `governance.referendum.*`).
 const VOTE_TEXT = { label: 'Number of votes', split: 'Split', aye: 'Aye', nay: 'Nay' } as const;
-const KNOWN_DEFECT = 'fixed in #6103 (not merged into rc/2.13.0 yet)';
 
 type Scenario = {
   signatories: SeedAccount[];
@@ -175,7 +174,6 @@ test.describe('Release 2.13 — split votes and notification rows (#6078)', { ta
       pr: '#6078',
       expected:
         'The Notifications page renders a multisig notification for a Split conviction vote; a notification that cannot be drawn reads "This notification can\'t be displayed" while the other rows keep rendering and no app-wide error screen appears.',
-      defect: KNOWN_DEFECT,
     });
 
     const { state } = await buildScenario();
@@ -207,7 +205,6 @@ test.describe('Release 2.13 — split votes and notification rows (#6078)', { ta
       pr: '#6078',
       expected:
         'A pending multisig operation whose call is a Split conviction vote renders as a normal row (not "This operation can\'t be displayed") and expands to its vote details: split vote shown per direction: decision Split, Aye and Nay votes at 0.1× (Conviction::None).',
-      defect: KNOWN_DEFECT,
     });
 
     const { scenario, state } = await buildScenario();
