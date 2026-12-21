@@ -112,7 +112,9 @@ for that release. When a check should keep running after the release, move it in
 - `names/*` and `operations/notifications-split-vote` need no chain: every RPC websocket is closed.
 - `operations/*` (except the split vote) connect to the live Westend Asset Hub and read the funded Westend Asset Hub
   accounts in `utils/operationsLiveChain.ts` (`FUNDED_ACCOUNT_IDS`) read-only; the multi-shard case also needs the two
-  Westend Asset Hub stashes in its `STAKER_ACCOUNT_IDS` to keep an active stake. Nothing is signed or submitted.
+  Westend Asset Hub stashes in its `STAKER_ACCOUNT_IDS` to keep an active stake, and connects once to the Westend relay
+  chain while the state is seeded (the shards' stakes load only after the app has stored the relay's runtime metadata).
+  Nothing is signed or submitted.
 - `staking/*` connect to the live Polkadot relay chain and Polkadot Asset Hub; the reward indexers are mocked.
 
 ## Running with docker
