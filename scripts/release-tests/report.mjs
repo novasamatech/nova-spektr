@@ -3,9 +3,9 @@
  * Builds a self-contained HTML report (index.html + copied screenshots) from
  * the Playwright JSON results of a release test run.
  *
- * Usage: node scripts/release-tests/report.mjs --input release-test-results
- * [--title "..."] Output: <input>/report/index.html and
- * <input>/report/img/*.png
+ * Usage: node scripts/release-tests/report.mjs --input <run dir> [--input <run
+ * dir> …] [--output <report dir>] [--title "..."]. Output: index.html and
+ * img/*.png in --output (default: <first input>/report).
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
@@ -17,10 +17,15 @@ const readOption = (name, fallback) => {
   return index === -1 ? fallback : args[index + 1];
 };
 
-const input = resolve(readOption('input', 'release-test-results'));
+const readOptions = (name) =>
+  args.flatMap((value, index) => (value === `--${name}` && args[index + 1] ? [args[index + 1]] : []));
+
+// Several runs (e.g. one per area) can be combined: repeat --input.
+const inputs = (readOptions('input').length ? readOptions('input') : ['release-test-results']).map((value) =>
+  resolve(value),
+);
 const title = readOption('title', 'Release system tests');
-const resultsPath = join(input, 'results.json');
-const reportDir = join(input, 'report');
+const reportDir = resolve(readOption('output', join(inputs[0], 'report')));
 const imageDir = join(reportDir, 'img');
 
 mkdirSync(imageDir, { recursive: true });
@@ -36,15 +41,21 @@ const escapeHtml = (value) =>
 // eslint-disable-next-line no-control-regex
 const stripAnsi = (value) => String(value ?? '').replace(/\u001b\[[0-9;]*m/g, '');
 
-if (!existsSync(resultsPath)) {
+const runs = inputs
+  .map((input) => join(input, 'results.json'))
+  .filter((resultsPath) => existsSync(resultsPath))
+  .map((resultsPath) => JSON.parse(readFileSync(resultsPath, 'utf8')));
+
+if (!runs.length) {
   writeFileSync(
     join(reportDir, 'index.html'),
-    `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title><h1>${escapeHtml(title)}</h1><p>No results: ${escapeHtml(resultsPath)} was not written (the run did not start).</p>`,
+    `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title><h1>${escapeHtml(title)}</h1><p>No results.json in ${escapeHtml(inputs.join(', '))} (the run did not start).</p>`,
   );
   process.exit(0);
 }
 
-const results = JSON.parse(readFileSync(resultsPath, 'utf8'));
+const isImage = (attachment) =>
+  attachment.contentType === 'image/png' && ((attachment.path && existsSync(attachment.path)) || attachment.body);
 
 const cases = [];
 const walk = (suite, titles) => {
@@ -63,9 +74,7 @@ const walk = (suite, titles) => {
         status: result.status ?? test.status ?? 'unknown',
         duration: result.duration ?? 0,
         errors: (result.errors ?? []).map((error) => stripAnsi(error.message ?? error.value ?? '')),
-        attachments: (result.attachments ?? []).filter(
-          (attachment) => attachment.contentType === 'image/png' && attachment.path && existsSync(attachment.path),
-        ),
+        attachments: (result.attachments ?? []).filter(isImage),
       });
     }
   }
@@ -73,8 +82,10 @@ const walk = (suite, titles) => {
     walk(child, suiteTitles);
   }
 };
-for (const suite of results.suites ?? []) {
-  walk(suite, []);
+for (const results of runs) {
+  for (const suite of results.suites ?? []) {
+    walk(suite, []);
+  }
 }
 
 cases.sort((left, right) => (left.id || left.title).localeCompare(right.id || right.title, 'en', { numeric: true }));
@@ -82,8 +93,14 @@ cases.sort((left, right) => (left.id || left.title).localeCompare(right.id || ri
 let imageCounter = 0;
 const copyImage = (attachment) => {
   imageCounter += 1;
-  const name = `${String(imageCounter).padStart(4, '0')}-${basename(attachment.path, extname(attachment.path)).replace(/[^a-z0-9-]+/gi, '-')}.png`;
-  copyFileSync(attachment.path, join(imageDir, name));
+  const stem = attachment.path ? basename(attachment.path, extname(attachment.path)) : attachment.name;
+  const name = `${String(imageCounter).padStart(4, '0')}-${stem.replace(/[^a-z0-9-]+/gi, '-').slice(0, 60)}.png`;
+  if (attachment.path && existsSync(attachment.path)) {
+    copyFileSync(attachment.path, join(imageDir, name));
+  } else {
+    // Attachments made with `testInfo.attach(name, { body })` arrive inline, base64-encoded.
+    writeFileSync(join(imageDir, name), Buffer.from(attachment.body, 'base64'));
+  }
 
   return `img/${name}`;
 };
@@ -139,7 +156,9 @@ figure{margin:0}img{width:100%;border:1px solid #ccc}figcaption{color:#555;font-
 pre.error{background:#fdecea;padding:8px;white-space:pre-wrap;overflow:auto;max-height:240px}
 </style></head><body>
 <h1>${escapeHtml(title)}</h1>
-<p>Run ${escapeHtml(results.stats?.startTime ?? '')}: ${cases.length} cases — ${Object.entries(counts)
+<p>Runs ${escapeHtml(runs.map((results) => results.stats?.startTime ?? '').join(', '))}: ${cases.length} cases — ${Object.entries(
+  counts,
+)
   .map(([status, count]) => `${count} ${escapeHtml(status)}`)
   .join(', ')}.</p>
 <table><thead><tr><th>Case</th><th>PR</th><th>Test</th><th>Status</th><th>Time</th></tr></thead><tbody>
