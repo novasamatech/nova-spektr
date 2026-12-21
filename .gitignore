@@ -35,6 +35,8 @@ schema.graphql
 *-results.json
 /test-results/
 /playwright-report/
+/release-test-results/
+/.release-tests-cache/
 /playwright/.cache/
 allure-results
 
