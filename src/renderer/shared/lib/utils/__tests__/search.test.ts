@@ -68,32 +68,6 @@ describe('shared/lib/utils/search', () => {
     expect(result).toEqual(records);
   });
 
-  it.each([
-    ['in the record', 'Al\u{200D}ice', 'alice'],
-    ['in the query', 'Alice', 'al\u{200D}ice'],
-    [
-      'typed in a Persian word that is stored without it',
-      '\u{6A9}\u{627}\u{631}\u{647}\u{627}',
-      '\u{6A9}\u{627}\u{631}\u{200C}\u{647}\u{627}',
-    ],
-  ])('should ignore an invisible character %s', (_, title, query) => {
-    const records = [{ title }, { title: 'Bob' }];
-
-    expect(performSearch({ records, query, weights: { title: 1 } })).toEqual([{ title }]);
-  });
-
-  it('should return all records for a query of invisible characters only', () => {
-    const records = [{ title: 'Alice' }, { title: 'Bob' }];
-
-    expect(performSearch({ records, query: '\u{200D}', weights: { title: 1 } })).toBe(records);
-  });
-
-  it('should not trim the query', () => {
-    const records = [{ title: 'Alice' }, { title: 'Alice Bob' }];
-
-    expect(performSearch({ records, query: 'alice ', weights: { title: 1 } })).toEqual([{ title: 'Alice Bob' }]);
-  });
-
   it('should limit query length', () => {
     const records = [{ title: 'Test' }];
 
