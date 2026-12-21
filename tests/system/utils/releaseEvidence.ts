@@ -7,6 +7,12 @@ export type ReleaseCase = {
   pr: string;
   /** The expected behaviour, one sentence. */
   expected: string;
+  /**
+   * A known product defect that makes the case fail until it is fixed: where
+   * the fix is tracked (a pull request, or "fix in progress"). The report shows
+   * it next to the result; the case keeps asserting the expected behaviour.
+   */
+  defect?: string;
 };
 
 /**
@@ -19,6 +25,9 @@ export const describeReleaseCase = (testInfo: TestInfo, releaseCase: ReleaseCase
     { type: 'pr', description: releaseCase.pr },
     { type: 'expected', description: releaseCase.expected },
   );
+  if (releaseCase.defect) {
+    testInfo.annotations.push({ type: 'defect', description: releaseCase.defect });
+  }
 };
 
 /**

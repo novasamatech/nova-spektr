@@ -10,22 +10,16 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 
+import { DEFAULT_OUTPUT, readOption, readOptions, stripAnsi } from './cli.mjs';
+
 const args = process.argv.slice(2);
-const readOption = (name, fallback) => {
-  const index = args.indexOf(`--${name}`);
-
-  return index === -1 ? fallback : args[index + 1];
-};
-
-const readOptions = (name) =>
-  args.flatMap((value, index) => (value === `--${name}` && args[index + 1] ? [args[index + 1]] : []));
 
 // Several runs (e.g. one per area) can be combined: repeat --input.
-const inputs = (readOptions('input').length ? readOptions('input') : ['release-test-results']).map((value) =>
+const inputs = (readOptions(args, 'input').length ? readOptions(args, 'input') : [DEFAULT_OUTPUT]).map((value) =>
   resolve(value),
 );
-const title = readOption('title', 'Release system tests');
-const reportDir = resolve(readOption('output', join(inputs[0], 'report')));
+const title = readOption(args, 'title', 'Release system tests');
+const reportDir = resolve(readOption(args, 'output', join(inputs[0], 'report')));
 const imageDir = join(reportDir, 'img');
 
 mkdirSync(imageDir, { recursive: true });
@@ -36,10 +30,6 @@ const escapeHtml = (value) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
-
-// Playwright error messages carry ANSI colour codes.
-// eslint-disable-next-line no-control-regex
-const stripAnsi = (value) => String(value ?? '').replace(/\u001b\[[0-9;]*m/g, '');
 
 const runs = inputs
   .map((input) => join(input, 'results.json'))
@@ -71,6 +61,7 @@ const walk = (suite, titles) => {
         id: annotation('case'),
         pr: annotation('pr'),
         expected: annotation('expected'),
+        defect: annotation('defect'),
         status: result.status ?? test.status ?? 'unknown',
         duration: result.duration ?? 0,
         errors: (result.errors ?? []).map((error) => stripAnsi(error.message ?? error.value ?? '')),
@@ -117,7 +108,7 @@ const statusClass = (status) =>
 const rows = cases
   .map(
     (item) =>
-      `<tr><td><a href="#${escapeHtml(item.id || item.title)}">${escapeHtml(item.id)}</a></td><td>${escapeHtml(item.pr)}</td><td>${escapeHtml(item.title)}</td><td class="${statusClass(item.status)}">${escapeHtml(item.status)}</td><td>${(item.duration / 1000).toFixed(1)} s</td></tr>`,
+      `<tr><td><a href="#${escapeHtml(item.id || item.title)}">${escapeHtml(item.id)}</a></td><td>${escapeHtml(item.pr)}</td><td>${escapeHtml(item.title)}</td><td class="${statusClass(item.status)}">${escapeHtml(item.status)}${item.defect ? ' <span class="defect">(known defect)</span>' : ''}</td><td>${(item.duration / 1000).toFixed(1)} s</td></tr>`,
   )
   .join('\n');
 
@@ -137,6 +128,7 @@ const sections = cases
 <h2><span class="${statusClass(item.status)}">${escapeHtml(item.status)}</span> ${escapeHtml(item.id)} ${escapeHtml(item.title)}</h2>
 <p class="meta">${escapeHtml(item.pr)} · ${escapeHtml(item.group)} · <code>${escapeHtml(item.file)}</code></p>
 <p><b>Expected:</b> ${escapeHtml(item.expected)}</p>
+${item.defect ? `<p class="defect"><b>Known defect:</b> ${escapeHtml(item.defect)}</p>` : ''}
 ${errors}
 <div class="shots">${images}</div>
 </section>`;
@@ -153,6 +145,7 @@ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;pad
 section{border-top:2px solid #eee;margin-top:24px;padding-top:8px}.meta{color:#666}
 .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
 figure{margin:0}img{width:100%;border:1px solid #ccc}figcaption{color:#555;font-size:12px}
+.defect{color:#7a4a00;font-weight:400}p.defect{background:#fff4e0;padding:4px 8px}
 pre.error{background:#fdecea;padding:8px;white-space:pre-wrap;overflow:auto;max-height:240px}
 </style></head><body>
 <h1>${escapeHtml(title)}</h1>

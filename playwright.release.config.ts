@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 import { renderer } from './config/index.js';
+import { DEFAULT_OUTPUT, DEFAULT_RELEASE_TAG } from './scripts/release-tests/cli.mjs';
 
 /**
  * Release check run: the system tests tagged with the release tag, a screenshot
@@ -11,10 +12,11 @@ import { renderer } from './config/index.js';
  * report.
  *
  * Normally started through `scripts/release-tests/run.mjs`, which brings up its
- * own dev server and passes its address in `SYSTEM_TESTS_BASE_URL`.
+ * own dev server and passes its address in `SYSTEM_TESTS_BASE_URL`. The global
+ * setup warms that server up before the first test (`tests/system/warmup.ts`).
  */
-const outputRoot = resolve(process.env.RELEASE_TESTS_OUTPUT ?? 'release-test-results');
-const releaseTag = process.env.RELEASE_TESTS_TAG ?? '@release-2.13';
+const outputRoot = resolve(process.env.RELEASE_TESTS_OUTPUT ?? DEFAULT_OUTPUT);
+const releaseTag = process.env.RELEASE_TESTS_TAG ?? DEFAULT_RELEASE_TAG;
 
 export default defineConfig({
   testDir: './tests/system',
