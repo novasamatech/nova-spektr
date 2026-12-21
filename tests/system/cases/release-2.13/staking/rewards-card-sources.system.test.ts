@@ -2,16 +2,16 @@ import { type Page, expect, test } from '@playwright/test';
 
 import { StakingDashboardPageElements } from '../../../pages/_elements/StakingDashboardPageElements';
 import { StakingDashboardPage } from '../../../pages/stakingDashboardPage/StakingDashboardPage';
-import { describeReleaseCase } from '../../../utils/releaseEvidence';
-import { captureEvidence } from '../../../utils/stakingReleaseEvidence';
+import { CHAIN_IDS } from '../../../utils/chainIds';
+import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
 import {
   type IndexerMock,
   type IndexerName,
   type IndexerScenario,
-  GENESIS,
+  INDEXER_NAMES,
   mockRewardIndexers,
 } from '../../../utils/stakingReleaseIndexers';
-import { type ReleaseSession, CHAIN_IDS, openReleaseSession } from '../../../utils/stakingReleaseSession';
+import { type ReleaseSession, openReleaseSession } from '../../../utils/stakingReleaseSession';
 
 /**
  * #6077 / #6089 — the Rewards KPI card and its Claim modal say how complete the
@@ -45,28 +45,18 @@ const TEXT = {
     "Payout history on Polkadot Asset Hub couldn't be fully loaded, so the export would be missing rows.",
 };
 
-const ALL_INDEXERS: IndexerName[] = [
-  'polkadot',
-  'polkadotAssetHub',
-  'kusama',
-  'kusamaAssetHub',
-  'westend',
-  'westendAssetHub',
-];
-
 const everyIndexer = (behaviour: IndexerScenario[IndexerName]): IndexerScenario =>
-  Object.fromEntries(ALL_INDEXERS.map((name) => [name, behaviour]));
+  Object.fromEntries(INDEXER_NAMES.map((name) => [name, behaviour]));
 
 test.describe('Release 2.13 — Rewards card completeness (live nominator)', { tag: ['@release-2.13'] }, () => {
   let session: ReleaseSession;
   let indexers: IndexerMock;
   let page: Page;
 
-  test.beforeAll(async ({ browser, baseURL }) => {
+  test.beforeAll(async ({ browser }) => {
     test.setTimeout(240_000);
     session = await openReleaseSession({
       browser,
-      baseURL: baseURL ?? '',
       wallet: NOMINATOR,
       enabledChains: { [CHAIN_IDS.polkadot]: 'pass', [CHAIN_IDS.polkadotAssetHub]: 'pass' },
       beforeStart: async (target) => {
@@ -218,7 +208,7 @@ test.describe('Release 2.13 — Rewards card completeness (live nominator)', { t
 
     let staking = await openStakingTab({
       ...everyIndexer({}),
-      polkadot: { genesisHash: GENESIS.polkadotAssetHub, periodSum: 5 },
+      polkadot: { genesisHash: CHAIN_IDS.polkadotAssetHub, periodSum: 5 },
       polkadotAssetHub: { periodSum: 5 },
     });
     let card = staking.getKpiCard('rewards');
@@ -238,7 +228,7 @@ test.describe('Release 2.13 — Rewards card completeness (live nominator)', { t
 
     staking = await openStakingTab({
       ...everyIndexer({}),
-      polkadot: { genesisHash: GENESIS.polkadotAssetHub, periodSum: 5 },
+      polkadot: { genesisHash: CHAIN_IDS.polkadotAssetHub, periodSum: 5 },
       polkadotAssetHub: { periodSum: 3 },
     });
     card = staking.getKpiCard('rewards');

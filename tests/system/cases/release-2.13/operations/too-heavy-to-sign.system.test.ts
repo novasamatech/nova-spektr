@@ -1,17 +1,19 @@
+import { ConfirmationModalElements } from '../../../pages/_elements/ConfirmationModalElements';
 import { MultiTransferModalWindow } from '../../../pages/modals/MultiTransferModalWindow';
 import { expect, test } from '../../../utils/baseRegularFixture';
-import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
-
+import { CHAIN_IDS } from '../../../utils/chainIds';
+import { disabledConnections } from '../../../utils/devChains';
 import {
   FUNDED_ACCOUNT_IDS,
+  LIVE_TIMEOUT,
   WESTEND_ASSET_HUB_HOST,
   WESTEND_ASSET_HUB_NAME,
   WND,
   connectWestendAssetHub,
-  disabledConnectionsExcept,
   routeAccountsIndexer,
-} from './operationsLiveChain';
-import { SIGN_BUTTON, baseAccountRow, bootWithSeed, vaultWallet } from './operationsSeed';
+} from '../../../utils/operationsLiveChain';
+import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
+import { seedAndBoot, vaultBaseAccountRow, vaultWalletRow } from '../../../utils/seedApp';
 
 /**
  * #6088: a batch of transfers too heavy for one extrinsic is refused at signing
@@ -40,7 +42,7 @@ test.describe('Release 2.13 — batch too heavy to sign (#6088)', { tag: ['@rele
   test('an oversized transfer batch from call data ends on "Operation is too large to sign" with nothing to sign', async ({
     page,
   }, testInfo) => {
-    test.setTimeout(400_000);
+    test.setTimeout(LIVE_TIMEOUT.case);
     describeReleaseCase(testInfo, {
       id: 'R213-B06',
       pr: '#6088',
@@ -58,10 +60,10 @@ test.describe('Release 2.13 — batch too heavy to sign (#6088)', { tag: ['@rele
     await api.disconnect();
 
     await routeAccountsIndexer(page, []);
-    await bootWithSeed(page, {
-      wallets: [vaultWallet(VAULT_WALLET_ID, VAULT_NAME)],
-      accounts: [baseAccountRow(VAULT_WALLET_ID, { accountId: signer, name: VAULT_NAME })],
-      connections: await disabledConnectionsExcept(),
+    await seedAndBoot(page, {
+      wallets: [vaultWalletRow(VAULT_WALLET_ID, VAULT_NAME)],
+      accounts: [vaultBaseAccountRow(VAULT_WALLET_ID, { accountId: signer, name: VAULT_NAME })],
+      connections: await disabledConnections([CHAIN_IDS.westendAssetHub]),
       allowedRpcHosts: [WESTEND_ASSET_HUB_HOST],
     });
 
@@ -72,17 +74,17 @@ test.describe('Release 2.13 — batch too heavy to sign (#6088)', { tag: ['@rele
     await new MultiTransferModalWindow(page).ensureNetwork(WESTEND_ASSET_HUB_NAME);
     await dialog.getByPlaceholder(CALL_DATA_PLACEHOLDER).fill(callData);
 
-    const continueButton = dialog.getByRole('button', { name: 'Continue', exact: true });
-    await expect(continueButton).toBeEnabled({ timeout: 120_000 });
+    const continueButton = dialog.getByRole('button', { name: ConfirmationModalElements.continueButton, exact: true });
+    await expect(continueButton).toBeEnabled({ timeout: LIVE_TIMEOUT.chainData });
     await captureEvidence(page, testInfo, `Call data of a ${TRANSFER_COUNT}-transfer batch pasted`);
     await continueButton.click();
 
-    const signButton = dialog.getByRole('button', { name: SIGN_BUTTON });
-    await expect(signButton).toBeEnabled({ timeout: 120_000 });
+    const signButton = dialog.getByRole('button', { name: ConfirmationModalElements.signButtonName });
+    await expect(signButton).toBeEnabled({ timeout: LIVE_TIMEOUT.chainData });
     await captureEvidence(page, testInfo, 'Confirmation of the oversized batch');
     await signButton.click();
 
-    await expect(page.getByText(TOO_HEAVY_TITLE)).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText(TOO_HEAVY_TITLE)).toBeVisible({ timeout: LIVE_TIMEOUT.chainData });
     for (const qrTitle of VAULT_QR_TITLES) {
       await expect(page.getByText(qrTitle)).toHaveCount(0);
     }

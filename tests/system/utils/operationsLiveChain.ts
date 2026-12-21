@@ -2,12 +2,13 @@ import { type Page } from '@playwright/test';
 import { ApiPromise, WsProvider } from '@polkadot/api';
 import { encodeAddress } from '@polkadot/util-crypto';
 
-import { WESTEND_ASSET_HUB_ID } from './operationsSeed';
+import { CHAIN_IDS } from './chainIds';
 
 /**
  * Live-chain fixture for the confirmation cases: the app connects to Westend
- * Asset Hub only (every other dev chain is seeded as DISABLED and its
- * websockets are closed), and the multisig indexer is answered locally.
+ * Asset Hub only (every other dev chain is seeded as DISABLED, see
+ * `disabledConnections`, and its websockets are closed), and the multisig
+ * indexer is answered locally.
  *
  * Confirmation screens are reached through the real forms, whose balance rules
  * need funded accounts. Nothing is ever signed or submitted, so the fixture
@@ -18,15 +19,27 @@ import { WESTEND_ASSET_HUB_ID } from './operationsSeed';
  * confirmation, the call it wraps and its duplicate check are the real ones.
  */
 
-const CHAINS_URL = `https://raw.githubusercontent.com/novasamatech/nova-spektr-utils/main/chains/v2/${
-  process.env.CHAINS_FILE || 'chains_dev'
-}.json`;
-
 export const WESTEND_ASSET_HUB_NODE = 'wss://westend-asset-hub-rpc.polkadot.io';
 export const WESTEND_ASSET_HUB_HOST = new URL(WESTEND_ASSET_HUB_NODE).host;
 export const WESTEND_ASSET_HUB_NAME = 'Westend Asset Hub (TESTNET)';
 export const WESTEND_SS58_PREFIX = 42;
 export const WND = 10n ** 12n;
+
+/** Timeouts of the cases that run on live Westend Asset Hub. */
+export const LIVE_TIMEOUT = {
+  /** A whole case: connect, sync metadata, fill a form, confirm (twice with a
+control). */
+  case: 400_000,
+  /** Data read from the chain after boot: operation rows, staking accounts, a
+decoded heavy call. */
+  chainData: 120_000,
+  /** A form ready to continue: balances and fee loaded. */
+  form: 90_000,
+  /** A confirmation step and what it shows (alerts, Sign). */
+  confirmation: 60_000,
+  /** Sign enabled once the dialog's own checks are done. */
+  signEnabled: 30_000,
+} as const;
 
 /**
  * Funded Westend Asset Hub accounts (~200k+ WND each at the time of writing),
@@ -45,46 +58,10 @@ const INDEXER_ORIGIN = 'https://subquery-accounts-prod.novasama-tech.org';
 
 export const toWestendAddress = (accountId: string): string => encodeAddress(accountId, WESTEND_SS58_PREFIX);
 
+/** An api of the test itself (not the app's), to build calls and read
+preconditions. */
 export const connectWestendAssetHub = async (): Promise<ApiPromise> => {
   return ApiPromise.create({ provider: new WsProvider(WESTEND_ASSET_HUB_NODE), noInitWarn: true });
-};
-
-/**
- * `connections` rows that turn every dev chain but the kept one off, so a fresh
- * profile does not try to connect ~30 chains at once.
- */
-let devChainIds: Promise<string[]> | null = null;
-
-const fetchDevChainIds = async (attempts = 3): Promise<string[]> => {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      const response = await fetch(CHAINS_URL, { signal: AbortSignal.timeout(20_000) });
-      if (!response.ok) throw new Error(`${CHAINS_URL}: HTTP ${response.status}`);
-      const chains: { chainId: string }[] = await response.json();
-
-      return chains.map((chain) => chain.chainId);
-    } catch (error) {
-      if (attempt >= attempts) throw error;
-    }
-  }
-};
-
-export const disabledConnectionsExcept = async (keptChainId: string = WESTEND_ASSET_HUB_ID) => {
-  // The list is the same for every case of a run: fetch it once, retrying a slow network.
-  devChainIds ??= fetchDevChainIds().catch((error: unknown) => {
-    devChainIds = null;
-    throw error;
-  });
-  const chainIds = await devChainIds;
-
-  return chainIds
-    .filter((chainId) => chainId !== keptChainId)
-    .map((chainId, index) => ({
-      id: 100 + index,
-      chainId,
-      connectionType: 'DISABLED',
-      customNodes: [],
-    }));
 };
 
 export type IndexerOperationNode = {
@@ -122,7 +99,7 @@ export const indexerPendingOperation = (params: {
   return {
     status: 'pending',
     accountId: params.multisigAccountId,
-    chainId: WESTEND_ASSET_HUB_ID,
+    chainId: CHAIN_IDS.westendAssetHub,
     callHash: params.callHash,
     callData: params.callData,
     depositor: params.depositor,
@@ -146,7 +123,8 @@ export const indexerPendingOperation = (params: {
 /**
  * Answers the accounts indexer locally: the multisig operations query gets the
  * given operations, every other query (account discovery, proxies) an empty
- * list for each of its top-level fields.
+ * list for each of its top-level fields. The array is read on every request, so
+ * a case can empty it to take the operations away.
  */
 export const routeAccountsIndexer = async (page: Page, operations: IndexerOperationNode[]): Promise<void> => {
   await page.route(`${INDEXER_ORIGIN}/**`, async (route) => {
@@ -166,40 +144,5 @@ export const routeAccountsIndexer = async (page: Page, operations: IndexerOperat
     }
 
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) });
-  });
-};
-
-export const ADDRESS_BOOK_URL = 'https://mock-address-book.e2e';
-
-/**
- * Answers a paired address-book backend locally so recipient verification is
- * active: the session is recovered (`GET /auth/me`), the contacts load and
- * there are no drafts or operation descriptions. Routes are scoped to the
- * backend host so the dev server's own module URLs are untouched.
- */
-export const routeAddressBook = async (
-  page: Page,
-  params: { sessionAccountId: string; contacts: { name: string; accountId: string }[] },
-): Promise<void> => {
-  const contacts = params.contacts.map((contact, index) => ({ id: `r213-contact-${index}`, ...contact }));
-  const session = {
-    accountId: params.sessionAccountId,
-    permissions: ['operation-draft:read', 'operation-draft:write', 'address-book:read', 'operation:read'],
-  };
-
-  await page.addInitScript(() => {
-    window.localStorage.setItem('address-book-has-ever-connected', 'true');
-  });
-
-  await page.route(`${ADDRESS_BOOK_URL}/**`, (route) => {
-    const path = new URL(route.request().url()).pathname;
-
-    let body: unknown = {};
-    if (path.startsWith('/auth/me')) body = session;
-    else if (path.startsWith('/contacts')) body = { data: contacts, total: contacts.length };
-    else if (path.startsWith('/draft-operations')) body = { data: [], total: 0 };
-    else if (path.startsWith('/operations')) body = [];
-
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
 };

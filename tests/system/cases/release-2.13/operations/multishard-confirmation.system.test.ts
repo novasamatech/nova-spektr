@@ -1,23 +1,23 @@
-import { expect, test } from '../../../utils/baseRegularFixture';
-import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
+import { cryptoWaitReady } from '@polkadot/util-crypto';
 
+import { ConfirmationModalElements } from '../../../pages/_elements/ConfirmationModalElements';
+import { StakingPageElements } from '../../../pages/_elements/StakingPageElements';
+import { StakingPage } from '../../../pages/stakingPage/StakingPage';
+import { expect, test } from '../../../utils/baseRegularFixture';
+import { deriveSeedAccount } from '../../../utils/buildMultisigOperations';
+import { CHAIN_IDS } from '../../../utils/chainIds';
+import { disabledConnections } from '../../../utils/devChains';
 import {
   FUNDED_ACCOUNT_IDS,
+  LIVE_TIMEOUT,
   WESTEND_ASSET_HUB_HOST,
+  WND,
   connectWestendAssetHub,
-  disabledConnectionsExcept,
   routeAccountsIndexer,
   toWestendAddress,
-} from './operationsLiveChain';
-import {
-  SIGN_BUTTON,
-  WESTEND_ASSET_HUB_ID,
-  baseAccountRow,
-  bootWithSeed,
-  navigateInApp,
-  seedAccount,
-  vaultWallet,
-} from './operationsSeed';
+} from '../../../utils/operationsLiveChain';
+import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
+import { seedAndBoot, vaultBaseAccountRow, vaultChainAccountRow, vaultWalletRow } from '../../../utils/seedApp';
 
 /**
  * #6090: a multishard confirmation holds one item per shard — that shard's
@@ -36,6 +36,7 @@ import {
 
 const VAULT_WALLET_ID = 7601;
 const VAULT_NAME = 'R213 Multishard Vault';
+// Persisted by `aggregates/staking-network`: the staking chain the Staking page opens on.
 const STAKING_NETWORK_KEY = 'staking_network';
 
 /**
@@ -48,26 +49,20 @@ const STAKER_ACCOUNT_IDS = [
 ] as const;
 const SHARD_NAMES = ['R213 Shard One', 'R213 Shard Two'];
 
-const shardRow = (accountId: string, index: number) => ({
-  id: `${VAULT_WALLET_ID} ${accountId} ${WESTEND_ASSET_HUB_ID}`,
-  accountId,
-  chainId: WESTEND_ASSET_HUB_ID,
-  walletId: VAULT_WALLET_ID,
-  name: SHARD_NAMES[index]!,
-  nameType: 'custom',
-  type: 'chain',
-  accountType: 'chain',
-  keyType: 'staking',
-  derivationPath: `//westend//staking//${index}`,
-  signingType: 'signing_pv',
-  cryptoType: 0,
-});
+const shardRow = (accountId: string, index: number) =>
+  vaultChainAccountRow(VAULT_WALLET_ID, {
+    accountId,
+    name: SHARD_NAMES[index]!,
+    chainId: CHAIN_IDS.westendAssetHub,
+    keyType: 'staking',
+    derivationPath: `//westend//staking//${index}`,
+  });
 
 test.describe('Release 2.13 — one confirmation item per shard (#6090)', { tag: ['@release-2.13'] }, () => {
   test('multishard rewards-destination confirmation lists every account and the total fee', async ({
     page,
   }, testInfo) => {
-    test.setTimeout(400_000);
+    test.setTimeout(LIVE_TIMEOUT.case);
     describeReleaseCase(testInfo, {
       id: 'R213-B07',
       pr: '#6090',
@@ -79,43 +74,33 @@ test.describe('Release 2.13 — one confirmation item per shard (#6090)', { tag:
     const api = await connectWestendAssetHub();
     for (const stash of STAKER_ACCOUNT_IDS) {
       const ledger = await api.query.staking.ledger(stash);
-      expect(ledger.isSome && ledger.unwrap().active.toBigInt() > 10n ** 12n, `${stash} has an active stake`).toBe(
-        true,
-      );
+      expect(ledger.isSome && ledger.unwrap().active.toBigInt() > WND, `${stash} has an active stake`).toBe(true);
     }
     await api.disconnect();
 
-    const root = await seedAccount('r213-b07-root');
+    await cryptoWaitReady();
+    const root = deriveSeedAccount('r213-b07-root');
 
     await page.addInitScript(({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)), {
       key: STAKING_NETWORK_KEY,
-      value: WESTEND_ASSET_HUB_ID,
+      value: CHAIN_IDS.westendAssetHub,
     });
     await routeAccountsIndexer(page, []);
-    await bootWithSeed(page, {
-      wallets: [vaultWallet(VAULT_WALLET_ID, VAULT_NAME)],
+    await seedAndBoot(page, {
+      wallets: [vaultWalletRow(VAULT_WALLET_ID, VAULT_NAME)],
       accounts: [
-        baseAccountRow(VAULT_WALLET_ID, { accountId: root.accountId, name: VAULT_NAME }),
+        vaultBaseAccountRow(VAULT_WALLET_ID, { accountId: root.accountId, name: VAULT_NAME }),
         ...STAKER_ACCOUNT_IDS.map(shardRow),
       ],
-      connections: await disabledConnectionsExcept(),
+      connections: await disabledConnections([CHAIN_IDS.westendAssetHub]),
       allowedRpcHosts: [WESTEND_ASSET_HUB_HOST],
     });
-    await navigateInApp(page, '#/staking');
+    const stakingPage = await new StakingPage(page, new StakingPageElements()).open();
 
-    for (const name of SHARD_NAMES) {
-      const row = page
-        .locator('li, [role="row"], div')
-        .filter({ hasText: name })
-        .filter({ has: page.getByRole('checkbox') })
-        .last();
-      await expect(row).toBeVisible({ timeout: 120_000 });
-      await row.getByRole('checkbox').check();
-    }
+    await stakingPage.selectAccounts(SHARD_NAMES, LIVE_TIMEOUT.chainData);
     await captureEvidence(page, testInfo, 'Staking page: two staking accounts of the Vault wallet selected');
 
-    await page.getByText('Manage stake').click();
-    await page.getByText('Change rewards destination', { exact: true }).click();
+    await stakingPage.openManageStakeAction(stakingPage.pageElements.changeRewardsDestinationAction);
 
     const dialog = page.getByRole('dialog');
     // "Restake rewards" builds no transaction for shards (its empty destination fails the
@@ -125,12 +110,14 @@ test.describe('Release 2.13 — one confirmation item per shard (#6090)', { tag:
     await dialog.getByText('Transferable rewards', { exact: true }).click();
     await dialog.getByPlaceholder('Payout account address').fill(payoutAddress);
     await page.getByRole('option', { name: payoutAddress }).click();
-    await expect(dialog.getByText('Network fee per account')).toBeVisible({ timeout: 60_000 });
-    const continueButton = dialog.getByRole('button', { name: 'Continue', exact: true });
-    await expect(continueButton).toBeEnabled({ timeout: 90_000 });
+    await expect(dialog.getByText('Network fee per account')).toBeVisible({ timeout: LIVE_TIMEOUT.confirmation });
+    const continueButton = dialog.getByRole('button', { name: ConfirmationModalElements.continueButton, exact: true });
+    await expect(continueButton).toBeEnabled({ timeout: LIVE_TIMEOUT.form });
     await continueButton.click();
 
-    await expect(dialog.getByRole('button', { name: SIGN_BUTTON })).toBeVisible({ timeout: 60_000 });
+    await expect(dialog.getByRole('button', { name: ConfirmationModalElements.signButtonName })).toBeVisible({
+      timeout: LIVE_TIMEOUT.confirmation,
+    });
     await expect(dialog.getByText('Total network fee')).toBeVisible();
     // The Account row counts the confirmation items; its button lists their accounts.
     const accountsButton = dialog.getByRole('button', { name: /^2(\s|$)/ });

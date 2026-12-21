@@ -1,30 +1,33 @@
 import { type Page } from '@playwright/test';
+import { cryptoWaitReady } from '@polkadot/util-crypto';
 
+import { ConfirmationModalElements } from '../../../pages/_elements/ConfirmationModalElements';
+import { DashboardPageElements } from '../../../pages/_elements/DashboardPageElements';
+import { BaseDashboardPage } from '../../../pages/dashboardPage/BaseDashboardPage';
 import { MultiTransferModalWindow } from '../../../pages/modals/MultiTransferModalWindow';
 import { expect, test } from '../../../utils/baseRegularFixture';
-import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
-
+import { deriveSeedAccount } from '../../../utils/buildMultisigOperations';
+import { CHAIN_IDS } from '../../../utils/chainIds';
+import { disabledConnections } from '../../../utils/devChains';
 import {
   FUNDED_ACCOUNT_IDS,
+  LIVE_TIMEOUT,
   WESTEND_ASSET_HUB_HOST,
   WESTEND_ASSET_HUB_NAME,
   WND,
   connectWestendAssetHub,
-  disabledConnectionsExcept,
   indexerPendingOperation,
   routeAccountsIndexer,
   toWestendAddress,
-} from './operationsLiveChain';
+} from '../../../utils/operationsLiveChain';
+import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
 import {
-  SIGN_BUTTON,
-  baseAccountRow,
-  bootWithSeed,
   multisigAccountRow,
-  multisigWallet,
-  seedAccount,
-  selectWallet,
-  vaultWallet,
-} from './operationsSeed';
+  multisigWalletRow,
+  seedAndBoot,
+  vaultBaseAccountRow,
+  vaultWalletRow,
+} from '../../../utils/seedApp';
 
 /**
  * #6079: a multisig confirmation whose call matches an operation still pending
@@ -41,10 +44,6 @@ const MULTISIG_WALLET_ID = 7202;
 const VAULT_NAME = 'R213 Duplicate Signatory';
 const MULTISIG_NAME = 'R213 Duplicate Multisig';
 
-const ALERT_TITLE = 'Same transaction already exist';
-const OPEN_OPERATIONS = 'Open operations';
-const ADD_TO_BASKET = 'Add to basket';
-
 const signatory = FUNDED_ACCOUNT_IDS[0];
 const multisigAccountId = FUNDED_ACCOUNT_IDS[1];
 const recipients = [FUNDED_ACCOUNT_IDS[2], FUNDED_ACCOUNT_IDS[3]];
@@ -57,11 +56,11 @@ const toCsv = (amounts: bigint[]) =>
 
 const openConfirmation = async (page: Page, modal: MultiTransferModalWindow, fileName: string, csv: string) => {
   await modal.uploadCsv(fileName, csv);
-  await expect(modal.continueButton()).toBeEnabled({ timeout: 90_000 });
+  await expect(modal.continueButton()).toBeEnabled({ timeout: LIVE_TIMEOUT.form });
   await modal.continueButton().click();
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Back', exact: true })).toBeVisible({
-    timeout: 60_000,
-  });
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: ConfirmationModalElements.backButton, exact: true }),
+  ).toBeVisible({ timeout: LIVE_TIMEOUT.confirmation });
 };
 
 test.describe(
@@ -71,7 +70,7 @@ test.describe(
     test('bulk transfer confirmation with a pending duplicate shows the alert and hides Sign', async ({
       page,
     }, testInfo) => {
-      test.setTimeout(300_000);
+      test.setTimeout(LIVE_TIMEOUT.case);
       describeReleaseCase(testInfo, {
         id: 'R213-B02',
         pr: '#6079',
@@ -79,7 +78,8 @@ test.describe(
           'A bulk transfer (multi-transfer) confirmation from a multisig whose call matches an operation still pending on the same chain shows "Same transaction already exist" with "Open operations", and neither Sign nor Add to basket is offered; a different batch confirms normally with Sign.',
       });
 
-      const cosigner = await seedAccount('r213-b02-cosigner');
+      await cryptoWaitReady();
+      const cosigner = deriveSeedAccount('r213-b02-cosigner');
 
       const api = await connectWestendAssetHub();
       const duplicateCall = api.tx.utility.batchAll(
@@ -98,10 +98,10 @@ test.describe(
         }),
       ]);
 
-      await bootWithSeed(page, {
-        wallets: [vaultWallet(VAULT_WALLET_ID, VAULT_NAME), multisigWallet(MULTISIG_WALLET_ID, MULTISIG_NAME)],
+      await seedAndBoot(page, {
+        wallets: [vaultWalletRow(VAULT_WALLET_ID, VAULT_NAME), multisigWalletRow(MULTISIG_WALLET_ID, MULTISIG_NAME)],
         accounts: [
-          baseAccountRow(VAULT_WALLET_ID, { accountId: signatory, name: VAULT_NAME }),
+          vaultBaseAccountRow(VAULT_WALLET_ID, { accountId: signatory, name: VAULT_NAME }),
           multisigAccountRow(MULTISIG_WALLET_ID, {
             accountId: multisigAccountId,
             name: MULTISIG_NAME,
@@ -112,11 +112,12 @@ test.describe(
             ],
           }),
         ],
-        connections: await disabledConnectionsExcept(),
+        connections: await disabledConnections([CHAIN_IDS.westendAssetHub]),
         allowedRpcHosts: [WESTEND_ASSET_HUB_HOST],
       });
 
-      await selectWallet(page, MULTISIG_NAME);
+      const walletModal = await new BaseDashboardPage(page, new DashboardPageElements()).openWalletManagement();
+      await walletModal.searchAndSelectWallet(MULTISIG_NAME);
 
       const modal = new MultiTransferModalWindow(page);
       await modal.openFromSidebar();
@@ -125,17 +126,21 @@ test.describe(
       await openConfirmation(page, modal, 'duplicate.csv', toCsv(duplicateAmounts));
       const dialog = page.getByRole('dialog');
 
-      await expect(dialog.getByText(ALERT_TITLE)).toBeVisible({ timeout: 60_000 });
+      await expect(dialog.getByText(ConfirmationModalElements.duplicateAlertTitle)).toBeVisible({
+        timeout: LIVE_TIMEOUT.confirmation,
+      });
       await captureEvidence(page, testInfo, 'Confirmation of the duplicate batch: alert shown, no Sign');
-      await expect(dialog.getByRole('button', { name: OPEN_OPERATIONS })).toBeVisible();
-      await expect(dialog.getByRole('button', { name: SIGN_BUTTON })).toHaveCount(0);
-      await expect(dialog.getByRole('button', { name: ADD_TO_BASKET })).toHaveCount(0);
+      await expect(dialog.getByRole('button', { name: ConfirmationModalElements.openOperationsButton })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: ConfirmationModalElements.signButtonName })).toHaveCount(0);
+      await expect(dialog.getByRole('button', { name: ConfirmationModalElements.addToBasketButton })).toHaveCount(0);
 
       // Control: the same flow with another amount is not a duplicate.
-      await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+      await dialog.getByRole('button', { name: ConfirmationModalElements.backButton, exact: true }).click();
       await openConfirmation(page, modal, 'fresh.csv', toCsv(freshAmounts));
-      await expect(dialog.getByRole('button', { name: SIGN_BUTTON })).toBeVisible({ timeout: 60_000 });
-      await expect(dialog.getByText(ALERT_TITLE)).toHaveCount(0);
+      await expect(dialog.getByRole('button', { name: ConfirmationModalElements.signButtonName })).toBeVisible({
+        timeout: LIVE_TIMEOUT.confirmation,
+      });
+      await expect(dialog.getByText(ConfirmationModalElements.duplicateAlertTitle)).toHaveCount(0);
       await captureEvidence(page, testInfo, 'Control: confirmation of a different batch offers Sign, no alert');
     });
   },

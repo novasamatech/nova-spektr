@@ -1,5 +1,7 @@
 import { type Page, type Request, type Route } from '@playwright/test';
 
+import { CHAIN_IDS } from './chainIds';
+
 /**
  * A stand-in for the SubQuery staking reward indexers of the dev chain list,
  * served through `page.route`, so a reward figure on screen is built from rows
@@ -20,23 +22,17 @@ export const RECORD_PAGE_SIZE = 100;
 /** Page limit of the payout record walk (`rewards/service.ts`). */
 export const MAX_RECORD_PAGES = 100;
 
-export const GENESIS = {
-  polkadot: '0x91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3',
-  polkadotAssetHub: '0x68d56f15f85d3136970ec16946040bc1752654e906147f7e43e9d539d7c3de2f',
-  kusama: '0xb0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe',
-  kusamaAssetHub: '0x48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a',
-  westend: '0xe143f23803ac50e8f6f8e62695d1ce9e4e1d68aa36c1cd2cfd15340213f3423e',
-  westendAssetHub: '0x67f9723393ef76214df0118c34bbbd3dbebc8ed46a10973a8c969d48fe7598c9',
-} as const;
-
 /** The reward indexers of the dev chain list, by the chain each one indexes. */
 export const INDEXERS = {
-  polkadot: { host: 'subquery-history-polkadot-prod.novasama-tech.org', genesis: GENESIS.polkadot },
-  polkadotAssetHub: { host: 'subquery-history-polkadot-ah-prod.novasama-tech.org', genesis: GENESIS.polkadotAssetHub },
-  kusama: { host: 'subquery-history-kusama-prod.novasama-tech.org', genesis: GENESIS.kusama },
-  kusamaAssetHub: { host: 'subquery-history-kusama-ah-prod.novasama-tech.org', genesis: GENESIS.kusamaAssetHub },
-  westend: { host: 'subquery-history-westend-prod.novasama-tech.org', genesis: GENESIS.westend },
-  westendAssetHub: { host: 'subquery-history-westend-ah-stg.novasama-tech.org', genesis: GENESIS.westendAssetHub },
+  polkadot: { host: 'subquery-history-polkadot-prod.novasama-tech.org', genesis: CHAIN_IDS.polkadot },
+  polkadotAssetHub: {
+    host: 'subquery-history-polkadot-ah-prod.novasama-tech.org',
+    genesis: CHAIN_IDS.polkadotAssetHub,
+  },
+  kusama: { host: 'subquery-history-kusama-prod.novasama-tech.org', genesis: CHAIN_IDS.kusama },
+  kusamaAssetHub: { host: 'subquery-history-kusama-ah-prod.novasama-tech.org', genesis: CHAIN_IDS.kusamaAssetHub },
+  westend: { host: 'subquery-history-westend-prod.novasama-tech.org', genesis: CHAIN_IDS.westend },
+  westendAssetHub: { host: 'subquery-history-westend-ah-stg.novasama-tech.org', genesis: CHAIN_IDS.westendAssetHub },
 } as const;
 
 export type IndexerName = keyof typeof INDEXERS;
@@ -75,7 +71,8 @@ export type IndexerScenario = Partial<Record<IndexerName, IndexerBehaviour>>;
 
 type GraphqlBody = { query?: string; variables?: Record<string, unknown> };
 
-const INDEXER_NAMES: IndexerName[] = [
+/** Every reward indexer of the dev chain list. */
+export const INDEXER_NAMES: IndexerName[] = [
   'polkadot',
   'polkadotAssetHub',
   'kusama',

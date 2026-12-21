@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { type Page, type WebSocketRoute, test } from '@playwright/test';
 
 import { renderer } from '../../../config/index.js';
 
@@ -9,13 +9,30 @@ import { renderer } from '../../../config/index.js';
  * (reading 'send')` on every message — tens of thousands of errors per page
  * load. Chain RPC never lives on the dev server host, so the host of the page
  * itself tells the two apart; before the first navigation (`about:blank`) the
- * configured renderer origin stands in for it.
+ * `baseURL` of the running test's project stands in for it (the release run
+ * serves on its own port, not on the default renderer origin).
  */
 const getDevServerHost = (page: Page): string => {
   const pageUrl = page.url();
+  if (pageUrl !== 'about:blank') return new URL(pageUrl).host;
 
-  return pageUrl === 'about:blank' ? new URL(renderer.server.origin).host : new URL(pageUrl).host;
+  return new URL(test.info().project.use.baseURL ?? renderer.server.origin).host;
 };
+
+/**
+ * Hands every RPC websocket the app opens to `handler`, leaving the dev
+ * server's own (Vite HMR) alone. Sockets for which `isAllowed` holds are not
+ * routed at all and reach their node directly.
+ */
+export async function routeRpcWebsockets(
+  page: Page,
+  handler: (ws: WebSocketRoute) => void,
+  isAllowed: (url: URL) => boolean = () => false,
+): Promise<void> {
+  const devHost = getDevServerHost(page);
+
+  await page.routeWebSocket((url) => url.host !== devHost && !isAllowed(url), handler);
+}
 
 /**
  * Closes every RPC websocket the app opens, keeping the dev server's own (Vite
@@ -23,10 +40,5 @@ const getDevServerHost = (page: Page): string => {
  * only the Asset Hub nodes a draft is decoded on.
  */
 export async function blockRpcWebsockets(page: Page, isAllowed: (url: URL) => boolean = () => false): Promise<void> {
-  const devHost = getDevServerHost(page);
-
-  await page.routeWebSocket(
-    (url) => url.host !== devHost && !isAllowed(url),
-    (ws) => ws.close(),
-  );
+  await routeRpcWebsockets(page, (ws) => ws.close(), isAllowed);
 }

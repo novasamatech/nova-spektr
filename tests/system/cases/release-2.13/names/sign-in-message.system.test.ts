@@ -1,17 +1,11 @@
 import { type Page } from '@playwright/test';
 
 import { BackendConnectionModalWindow } from '../../../pages/modals/BackendConnectionModalWindow';
+import { type ChallengeBody, mockAddressBookBackend } from '../../../utils/addressBookBackendMock';
 import { expect, setupTestMetadata, test } from '../../../utils/baseRegularFixture';
-import {
-  type ChallengeBody,
-  type SeedWallet,
-  DEV_ACCOUNTS,
-  UI_TEXT,
-  blockChains,
-  mockAddressBookBackend,
-  seedAppState,
-} from '../../../utils/namesReleaseFixture';
+import { type NamesWallet, DEV_ACCOUNTS, namesState } from '../../../utils/namesReleaseFixture';
 import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
+import { seedAndBoot } from '../../../utils/seedApp';
 
 const PR = '#6087';
 
@@ -19,6 +13,18 @@ const PR = '#6087';
 const BACKEND_URL = 'https://mock-address-book.e2e:8443/api';
 const BACKEND_ORIGIN = 'https://mock-address-book.e2e:8443';
 const NONCE = `0x${'0123456789abcdef'.repeat(4)}`;
+
+// Real UI copy from `src/renderer/shared/i18n/locales/en.json`.
+const UI_TEXT = {
+  messageToSignLabel: 'Message to sign', // signing.messageToSignLabel
+  scanQrTitle: 'Scan with Polkadot Vault', // addressBook.auth.scanQrTitle
+  signingInProgress: 'Signing...', // signing.signingInProgress
+  authErrorTitle: 'Authentication failed', // addressBook.auth.errorTitle
+  // addressBook.auth.unsupportedSignInFormat
+  unsupportedSignInFormat:
+    'This server doesn’t support the sign-in format this app requires. The server has to be updated before you can sign in.',
+} as const;
+const SIGN_STEP_TIMEOUT_MS = 30_000;
 
 const EXPECTED_MESSAGE = `<Bytes>ADDRESS_BOOK_AUTH v2\norigin: ${BACKEND_ORIGIN}\nnonce: ${NONCE}</Bytes>`;
 
@@ -29,8 +35,8 @@ const challenge = (extra: ChallengeBody): ChallengeBody => ({
   ...extra,
 });
 
-const VAULT_WALLET: SeedWallet = { id: 42, name: 'Release Vault Signer', account: DEV_ACCOUNTS.alice, kind: 'vault' };
-const EXTENSION_WALLET: SeedWallet = {
+const VAULT_WALLET: NamesWallet = { id: 42, name: 'Release Vault Signer', account: DEV_ACCOUNTS.alice, kind: 'vault' };
+const EXTENSION_WALLET: NamesWallet = {
   id: 43,
   name: 'Release Extension Signer',
   account: DEV_ACCOUNTS.bob,
@@ -53,9 +59,8 @@ async function connect(page: Page): Promise<BackendConnectionModalWindow> {
 }
 
 test.describe('Release 2.13 — address book sign-in message', { tag: ['@release-2.13'] }, () => {
-  test.beforeEach(async ({ page, baseURL }) => {
+  test.beforeEach(async () => {
     await setupTestMetadata('Address Book', 'Sign-in message (#6087)');
-    await blockChains(page, baseURL);
   });
 
   test('Polkadot Vault signing shows the origin-bound message above the QR code', async ({ page }, testInfo) => {
@@ -71,7 +76,7 @@ test.describe('Release 2.13 — address book sign-in message', { tag: ['@release
       challenge: challenge({ messageVersion: 2 }),
       session: null,
     });
-    await seedAppState(page, { wallets: [VAULT_WALLET] });
+    await seedAndBoot(page, namesState([VAULT_WALLET]));
 
     const modal = await connect(page);
     await modal.expectSelectedAccount(VAULT_WALLET.name);
@@ -79,7 +84,9 @@ test.describe('Release 2.13 — address book sign-in message', { tag: ['@release
 
     await modal.connectButton().click();
 
-    await expect(page.getByText(UI_TEXT.messageToSignLabel, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(UI_TEXT.messageToSignLabel, { exact: true })).toBeVisible({
+      timeout: SIGN_STEP_TIMEOUT_MS,
+    });
     await expect(page.getByText(UI_TEXT.scanQrTitle, { exact: true })).toBeVisible();
     await expect.poll(async () => messageBlock(page).textContent()).toBe(EXPECTED_MESSAGE);
     // Line breaks are kept on screen, not only in the DOM text.
@@ -108,13 +115,15 @@ test.describe('Release 2.13 — address book sign-in message', { tag: ['@release
       });
 
       const backend = await mockAddressBookBackend(page, { baseUrl: BACKEND_URL, challenge: body, session: null });
-      await seedAppState(page, { wallets: [VAULT_WALLET] });
+      await seedAndBoot(page, namesState([VAULT_WALLET]));
 
       const modal = await connect(page);
       await modal.expectSelectedAccount(VAULT_WALLET.name);
       await modal.connectButton().click();
 
-      await expect(page.getByText(UI_TEXT.authErrorTitle, { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText(UI_TEXT.authErrorTitle, { exact: true })).toBeVisible({
+        timeout: SIGN_STEP_TIMEOUT_MS,
+      });
       await expect(page.getByText(UI_TEXT.unsupportedSignInFormat, { exact: true })).toBeVisible();
       await expect(messageBlock(page)).toHaveCount(0);
       await expect(page.getByText(UI_TEXT.scanQrTitle, { exact: true })).toHaveCount(0);
@@ -165,13 +174,15 @@ test.describe('Release 2.13 — address book sign-in message', { tag: ['@release
       challenge: challenge({ messageVersion: 2 }),
       session: null,
     });
-    await seedAppState(page, { wallets: [EXTENSION_WALLET] });
+    await seedAndBoot(page, namesState([EXTENSION_WALLET]));
 
     const modal = await connect(page);
     await modal.expectSelectedAccount(EXTENSION_WALLET.name);
     await modal.connectButton().click();
 
-    await expect(page.getByText(UI_TEXT.messageToSignLabel, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(UI_TEXT.messageToSignLabel, { exact: true })).toBeVisible({
+      timeout: SIGN_STEP_TIMEOUT_MS,
+    });
     await expect(page.getByText(UI_TEXT.signingInProgress, { exact: true })).toBeVisible();
 
     // The extension has been asked to sign, and has not answered yet.

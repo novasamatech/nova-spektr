@@ -1,7 +1,8 @@
-import { type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 import { step } from 'allure-js-commons';
 
 import { TEST_IDS } from '@/shared/constants';
+import { endsWithName, waitForAnimations } from '../../utils/locatorHelpers';
 import { BaseModal } from '../BaseModalWindow';
 import { type BasePage } from '../BasePage';
 import { MultisigModalElements } from '../_elements/MultisigModalElements';
@@ -96,5 +97,54 @@ export class WalletModalWindow extends BaseModal<WalletModalElements> {
 
       return this.previousPage;
     });
+  }
+
+  /**
+   * Opens an item of a wallet's actions menu ("Rename", "Create pure proxy"…).
+   * The list is searched first, so `walletName` may be any part of the name.
+   */
+  public async openWalletAction(walletName: string, actionName: string): Promise<WalletModalWindow> {
+    return await step(`Open "${actionName}" of wallet ${walletName}`, async () => {
+      await this.searchWallet(walletName);
+      await this.page
+        .getByTestId(TEST_IDS.WALLET_MANAGEMENT.WALLET_ITEM)
+        .filter({ hasText: walletName })
+        .first()
+        // The actions button is a sibling of the wallet item, not inside it.
+        .locator('..')
+        .getByTestId(TEST_IDS.WALLET_MANAGEMENT.DROPDOWN_ACTIONS)
+        .click();
+      // Menu items carry their icon name in front of the label.
+      await this.page.getByRole('menuitem', { name: endsWithName(actionName) }).click();
+
+      return this;
+    });
+  }
+
+  public renameDialog(): Locator {
+    return this.page
+      .getByRole('dialog')
+      .filter({ has: this.page.getByPlaceholder(this.pageElements.renamePlaceholder) });
+  }
+
+  public async openRename(walletName: string): Promise<WalletModalWindow> {
+    return await step(`Open Rename for wallet "${walletName}"`, async () => {
+      await this.openWalletAction(walletName, this.pageElements.renameAction);
+      await this.renameDialog().getByPlaceholder(this.pageElements.renamePlaceholder).waitFor();
+      await waitForAnimations(this.renameDialog());
+
+      return this;
+    });
+  }
+
+  public async submitRename(name: string): Promise<void> {
+    await step(`Submit the wallet name "${name}"`, async () => {
+      await this.renameDialog().getByPlaceholder(this.pageElements.renamePlaceholder).fill(name);
+      await this.renameDialog().getByRole('button', { name: this.pageElements.renameSaveButton, exact: true }).click();
+    });
+  }
+
+  public walletNameExistsError(): Locator {
+    return this.renameDialog().getByText(this.pageElements.walletNameExistsError, { exact: true });
   }
 }

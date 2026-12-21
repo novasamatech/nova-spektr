@@ -2,13 +2,12 @@ import { type Locator, type Page, expect, test } from '@playwright/test';
 
 import { StakingDashboardPageElements } from '../../../pages/_elements/StakingDashboardPageElements';
 import { StakingDashboardPage } from '../../../pages/stakingDashboardPage/StakingDashboardPage';
-import { describeReleaseCase } from '../../../utils/releaseEvidence';
-import { captureEvidence } from '../../../utils/stakingReleaseEvidence';
+import { CHAIN_IDS } from '../../../utils/chainIds';
+import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
 import {
   type IndexerMock,
   type IndexerScenario,
   type MockPayout,
-  GENESIS,
   mockRewardIndexers,
 } from '../../../utils/stakingReleaseIndexers';
 import { type ReleaseSession, openReleaseSession } from '../../../utils/stakingReleaseSession';
@@ -67,11 +66,10 @@ test.describe('Release 2.13 — rewards chart reads only complete indexers', { t
   let indexers: IndexerMock;
   let page: Page;
 
-  test.beforeAll(async ({ browser, baseURL }) => {
+  test.beforeAll(async ({ browser }) => {
     test.setTimeout(180_000);
     session = await openReleaseSession({
       browser,
-      baseURL: baseURL ?? '',
       wallet: WALLET,
       enabledChains: {},
       beforeStart: async (target) => {
@@ -250,7 +248,7 @@ test.describe('Release 2.13 — rewards chart reads only complete indexers', { t
 
     const payouts = [payout('p-1', 5, 2, 1000), payout('p-2', 2, 4, 1001)];
     const { chart } = await openChart({
-      polkadot: { genesisHash: GENESIS.polkadotAssetHub, payouts },
+      polkadot: { genesisHash: CHAIN_IDS.polkadotAssetHub, payouts },
       polkadotAssetHub: { payouts },
     });
 
@@ -272,7 +270,7 @@ test.describe('Release 2.13 — rewards chart reads only complete indexers', { t
 
     const { chart } = await openChart({
       polkadot: {
-        genesisHash: GENESIS.polkadotAssetHub,
+        genesisHash: CHAIN_IDS.polkadotAssetHub,
         payouts: [payout('p-1', 7, 2, 1000), payout('p-2', 2, 4, 1001)],
       },
       polkadotAssetHub: { payouts: [payout('p-1', 5, 2, 1000), payout('p-2', 2, 4, 1001)] },

@@ -1,21 +1,15 @@
+import { AddressBookPageElements } from '../../../pages/_elements/AddressBookPageElements';
+import { AddressBookPage } from '../../../pages/addressBookPage/AddressBookPage';
 import { expect, setupTestMetadata, test } from '../../../utils/baseRegularFixture';
-import {
-  type SeedWallet,
-  DEV_ACCOUNTS,
-  NamesAddressBookPage,
-  UI_TEXT,
-  blockChains,
-  codePoints,
-  expectExactText,
-  readStoredContacts,
-  seedAppState,
-} from '../../../utils/namesReleaseFixture';
+import { type NamesWallet, DEV_ACCOUNTS, namesState, readStoredContacts } from '../../../utils/namesReleaseFixture';
 import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
+import { seedAndBoot } from '../../../utils/seedApp';
+import { codePoints, expectExactText } from '../../../utils/textHelpers';
 
 const PR = '#6086';
 
 // The signed-in wallet only lets the app past the onboarding guard.
-const OWN_WALLET: SeedWallet = { id: 42, name: 'Release Vault', account: DEV_ACCOUNTS.ferdie, kind: 'vault' };
+const OWN_WALLET: NamesWallet = { id: 42, name: 'Release Vault', account: DEV_ACCOUNTS.ferdie, kind: 'vault' };
 
 const ZWJ = '\u{200D}';
 const ZWNJ = '\u{200C}';
@@ -30,9 +24,8 @@ const DEVANAGARI = `\u{915}\u{94D}${ZWJ}\u{937}`;
 const EMOJI_FAMILY = `\u{1F468}${ZWJ}\u{1F469}${ZWJ}\u{1F467}`;
 
 test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13'] }, () => {
-  test.beforeEach(async ({ page, baseURL }) => {
+  test.beforeEach(async () => {
     await setupTestMetadata('Address Book', 'Display names (#6086)');
-    await blockChains(page, baseURL);
   });
 
   test('a contact named with a joiner between Latin letters is saved and listed as the plain name', async ({
@@ -44,8 +37,8 @@ test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13']
       expected: `A contact created with the name "Al${ZWJ}ice" (U+200D inside a Latin word) is saved and listed as "Alice".`,
     });
 
-    await seedAppState(page, { wallets: [OWN_WALLET] });
-    const addressBook = new NamesAddressBookPage(page);
+    await seedAndBoot(page, namesState([OWN_WALLET]));
+    const addressBook = new AddressBookPage(page, new AddressBookPageElements());
     await addressBook.open();
     await addressBook.openCreateContact();
     await addressBook.fillContact(`Al${ZWJ}ice`, DEV_ACCOUNTS.bob.address);
@@ -76,14 +69,17 @@ test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13']
         'With "Alice" and "Alice Bob" saved, the names "Al+ZWJ+ice", "ALICE", "Alice"+U+FE0E and "Alice  Bob" are refused as duplicates; "Alice 2" is accepted.',
     });
 
-    await seedAppState(page, {
-      wallets: [OWN_WALLET],
-      contacts: [
-        { id: 'release-a02-alice', name: 'Alice', account: DEV_ACCOUNTS.alice },
-        { id: 'release-a02-alice-bob', name: 'Alice Bob', account: DEV_ACCOUNTS.bob },
-      ],
-    });
-    const addressBook = new NamesAddressBookPage(page);
+    await seedAndBoot(
+      page,
+      namesState(
+        [OWN_WALLET],
+        [
+          { id: 'release-a02-alice', name: 'Alice', account: DEV_ACCOUNTS.alice },
+          { id: 'release-a02-alice-bob', name: 'Alice Bob', account: DEV_ACCOUNTS.bob },
+        ],
+      ),
+    );
+    const addressBook = new AddressBookPage(page, new AddressBookPageElements());
     await addressBook.open();
     await addressBook.openCreateContact();
     await addressBook.addressInput().fill(DEV_ACCOUNTS.charlie.address);
@@ -94,7 +90,7 @@ test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13']
       ['text presentation selector', `Alice${TEXT_SELECTOR}`],
       ['doubled inner space', 'Alice  Bob'],
     ];
-    const nameError = addressBook.createContactDialog().getByText(UI_TEXT.contactNameExists, { exact: true });
+    const nameError = addressBook.nameExistsError();
 
     for (const [label, name] of duplicates) {
       await addressBook.nameInput().fill(name);
@@ -117,8 +113,8 @@ test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13']
         'A Persian word with U+200C, a Devanagari conjunct with virama + U+200D and an emoji family joined by U+200D are stored and shown unchanged.',
     });
 
-    await seedAppState(page, { wallets: [OWN_WALLET] });
-    const addressBook = new NamesAddressBookPage(page);
+    await seedAndBoot(page, namesState([OWN_WALLET]));
+    const addressBook = new AddressBookPage(page, new AddressBookPageElements());
     await addressBook.open();
 
     const names: [string, string, string][] = [
@@ -159,11 +155,11 @@ test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13']
         'With "Alice" saved, importing "Al+ZWJ+ice", "Alice" and "ALICE" (other addresses) adds "Alice (1)", "Alice (2)" and "ALICE (3)"; an imported "Ali"+U+061C+"ce" with a fresh name is saved as "Alice 2".',
     });
 
-    await seedAppState(page, {
-      wallets: [OWN_WALLET],
-      contacts: [{ id: 'release-a04-alice', name: 'Alice', account: DEV_ACCOUNTS.alice }],
-    });
-    const addressBook = new NamesAddressBookPage(page);
+    await seedAndBoot(
+      page,
+      namesState([OWN_WALLET], [{ id: 'release-a04-alice', name: 'Alice', account: DEV_ACCOUNTS.alice }]),
+    );
+    const addressBook = new AddressBookPage(page, new AddressBookPageElements());
     await addressBook.open();
     await expect(addressBook.contactRow('Alice')).toBeVisible();
     await captureEvidence(page, testInfo, 'Before the import: only "Alice"');
@@ -175,7 +171,7 @@ test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13']
       { name: 'Ali\u{061C}ce 2', address: DEV_ACCOUNTS.eve.address },
     ]);
 
-    await expect(page.getByText(UI_TEXT.importSuccess, { exact: true })).toBeVisible();
+    await expect(addressBook.importSuccessToast()).toBeVisible();
     for (const name of ['Alice (1)', 'Alice (2)', 'ALICE (3)', 'Alice 2']) {
       await expect(addressBook.contactRow(name), `"${name}" must be listed`).toBeVisible();
     }
@@ -200,15 +196,18 @@ test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13']
         'Searching "Alice" or "Al+ZWJ+ice" finds the contact "Alice"; the Persian name with U+200C is found by the query typed with and without it.',
     });
 
-    await seedAppState(page, {
-      wallets: [OWN_WALLET],
-      contacts: [
-        { id: 'release-a06-alice', name: 'Alice', account: DEV_ACCOUNTS.alice },
-        { id: 'release-a06-bob', name: 'Bob', account: DEV_ACCOUNTS.bob },
-        { id: 'release-a06-persian', name: PERSIAN, account: DEV_ACCOUNTS.charlie },
-      ],
-    });
-    const addressBook = new NamesAddressBookPage(page);
+    await seedAndBoot(
+      page,
+      namesState(
+        [OWN_WALLET],
+        [
+          { id: 'release-a06-alice', name: 'Alice', account: DEV_ACCOUNTS.alice },
+          { id: 'release-a06-bob', name: 'Bob', account: DEV_ACCOUNTS.bob },
+          { id: 'release-a06-persian', name: PERSIAN, account: DEV_ACCOUNTS.charlie },
+        ],
+      ),
+    );
+    const addressBook = new AddressBookPage(page, new AddressBookPageElements());
     await addressBook.open();
     await expect(addressBook.contactRow('Bob')).toBeVisible();
 
@@ -223,7 +222,7 @@ test.describe('Release 2.13 — contact display names', { tag: ['@release-2.13']
       await addressBook.search(query);
       await expect(addressBook.contactRow(expectedName), `${label} must find "${expectedName}"`).toBeVisible();
       await expect(addressBook.contactRow('Bob')).toBeHidden();
-      await expect(page.getByText(UI_TEXT.emptySearch, { exact: true })).toBeHidden();
+      await expect(addressBook.emptySearchLabel()).toBeHidden();
       await captureEvidence(page, testInfo, `Search, ${label} (${codePoints(query)}): "${expectedName}" found`);
     }
   });

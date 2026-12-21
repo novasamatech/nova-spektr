@@ -1,37 +1,17 @@
+import { AddressBookPageElements } from '../../../pages/_elements/AddressBookPageElements';
+import { AddressBookPage } from '../../../pages/addressBookPage/AddressBookPage';
+import { MOCK_ADDRESS_BOOK_URL, backendContact, mockAddressBookBackend } from '../../../utils/addressBookBackendMock';
 import { expect, setupTestMetadata, test } from '../../../utils/baseRegularFixture';
-import {
-  DEV_ACCOUNTS,
-  NamesAddressBookPage,
-  UI_TEXT,
-  blockChains,
-  codePoints,
-  expectExactText,
-  mockAddressBookBackend,
-  seedAppState,
-} from '../../../utils/namesReleaseFixture';
+import { DEV_ACCOUNTS, namesState } from '../../../utils/namesReleaseFixture';
 import { captureEvidence, describeReleaseCase } from '../../../utils/releaseEvidence';
+import { EFFECTOR_CACHE_KEYS, seedAndBoot } from '../../../utils/seedApp';
+import { codePoints, expectExactText } from '../../../utils/textHelpers';
 
-const BACKEND_URL = 'https://mock-address-book.e2e';
-
-// Persisted by `aggregates/backend` (`backend-configuration-model`) in `spektr-cache`.
-const BACKEND_URL_STORE_KEY = 'address-book-backend-url';
-
-const backendContact = (id: string, name: string, accountId: string) => ({
-  id,
-  name,
-  accountId,
-  chain: null,
-  derivationPath: null,
-  ownerAccountId: null,
-  signatories: null,
-  threshold: null,
-  contactFieldOptions: [],
-});
+const CONTACT_TIMEOUT_MS = 30_000;
 
 test.describe('Release 2.13 — address book backend contact names', { tag: ['@release-2.13'] }, () => {
-  test.beforeEach(async ({ page, baseURL }) => {
+  test.beforeEach(async () => {
     await setupTestMetadata('Address Book', 'Display names (#6086)');
-    await blockChains(page, baseURL);
   });
 
   test('contacts from the address book backend are shown without format characters', async ({ page }, testInfo) => {
@@ -50,24 +30,23 @@ test.describe('Release 2.13 — address book backend contact names', { tag: ['@r
     ];
 
     const backend = await mockAddressBookBackend(page, {
-      baseUrl: BACKEND_URL,
+      baseUrl: MOCK_ADDRESS_BOOK_URL,
       session: { accountId: DEV_ACCOUNTS.ferdie.accountId, permissions: ['contacts:read'] },
       contacts: rawNames.map(([raw, , accountId], index) => backendContact(`release-a07-${index}`, raw, accountId)),
     });
-    await seedAppState(page, {
-      wallets: [{ id: 42, name: 'Release Vault', account: DEV_ACCOUNTS.ferdie, kind: 'vault' }],
-      persistedStores: { [BACKEND_URL_STORE_KEY]: BACKEND_URL },
+    await seedAndBoot(page, {
+      ...namesState([{ id: 42, name: 'Release Vault', account: DEV_ACCOUNTS.ferdie, kind: 'vault' }]),
+      effectorCache: { [EFFECTOR_CACHE_KEYS.addressBookBackendUrl]: MOCK_ADDRESS_BOOK_URL },
     });
 
-    const addressBook = new NamesAddressBookPage(page);
+    const addressBook = new AddressBookPage(page, new AddressBookPageElements());
     await addressBook.open();
-    const externalTab = page.getByRole('tab', { name: UI_TEXT.externalSourceTab });
-    await externalTab.click();
+    await addressBook.openExternalSource();
 
     for (const [raw, shown] of rawNames) {
       const row = addressBook.contactRow(shown);
       await expect(row, `backend name ${codePoints(raw)} must be listed as "${shown}"`).toBeVisible({
-        timeout: 30_000,
+        timeout: CONTACT_TIMEOUT_MS,
       });
       await expectExactText(row.getByText(shown, { exact: true }), shown);
     }

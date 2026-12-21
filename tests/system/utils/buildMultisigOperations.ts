@@ -50,11 +50,12 @@ export type BuiltData = {
   skipped: { family: string; reason: string }[];
 };
 
-type Account = { seed: string; accountId: string };
+export type SeedAccount = { seed: string; accountId: string };
 
 const keyring = new Keyring({ type: 'sr25519' });
 
-const account = (seed: string): Account => {
+/** The sr25519 dev account `//<seed>`; call after `cryptoWaitReady()`. */
+export const deriveSeedAccount = (seed: string): SeedAccount => {
   const pair = keyring.addFromUri(`//${seed}`);
   return { seed, accountId: u8aToHex(pair.publicKey) };
 };
@@ -63,7 +64,9 @@ const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : S
 
 const sortIds = (ids: string[]) => Array.from(ids).sort((a, b) => a.localeCompare(b));
 
-const multisigAccountId = (signatories: string[], threshold: number) =>
+/** The account id of the multisig of `signatories` (in any order) and
+`threshold`. */
+export const deriveMultisigAccountId = (signatories: string[], threshold: number) =>
   u8aToHex(createKeyMulti(sortIds(signatories), threshold));
 
 // ── decoded-transaction (display) shape ──────────────────────────────────────
@@ -432,18 +435,26 @@ export async function buildMultisigOperations(): Promise<BuiltData> {
 
   try {
     // ── Deterministic accounts ────────────────────────────────────────────────
-    const regularSigs = [account('e2e-msig-a'), account('e2e-msig-b'), account('e2e-msig-c')];
-    const flexSigs = [account('e2e-flex-d'), account('e2e-flex-e'), account('e2e-flex-f')];
-    const recipient = account('e2e-recipient');
-    const delegateNew = account('e2e-new-controller');
-    const delegateOld = account('e2e-old-controller');
-    const proxiedFacade = account('e2e-pure-proxy');
+    const regularSigs = [
+      deriveSeedAccount('e2e-msig-a'),
+      deriveSeedAccount('e2e-msig-b'),
+      deriveSeedAccount('e2e-msig-c'),
+    ];
+    const flexSigs = [
+      deriveSeedAccount('e2e-flex-d'),
+      deriveSeedAccount('e2e-flex-e'),
+      deriveSeedAccount('e2e-flex-f'),
+    ];
+    const recipient = deriveSeedAccount('e2e-recipient');
+    const delegateNew = deriveSeedAccount('e2e-new-controller');
+    const delegateOld = deriveSeedAccount('e2e-old-controller');
+    const proxiedFacade = deriveSeedAccount('e2e-pure-proxy');
 
-    const regularMsigId = multisigAccountId(
+    const regularMsigId = deriveMultisigAccountId(
       regularSigs.map((s) => s.accountId),
       2,
     );
-    const flexMsigId = multisigAccountId(
+    const flexMsigId = deriveMultisigAccountId(
       flexSigs.map((s) => s.accountId),
       2,
     );
@@ -638,7 +649,7 @@ export async function buildMultisigOperations(): Promise<BuiltData> {
       ],
     };
 
-    const signatoryRow = (acc: Account, walletId: number) => ({
+    const signatoryRow = (acc: SeedAccount, walletId: number) => ({
       id: `${walletId} ${acc.accountId} universal`,
       accountId: acc.accountId,
       walletId,
