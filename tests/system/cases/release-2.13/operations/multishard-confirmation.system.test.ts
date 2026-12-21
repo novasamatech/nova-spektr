@@ -11,7 +11,6 @@ import {
   FUNDED_ACCOUNT_IDS,
   LIVE_TIMEOUT,
   WESTEND_ASSET_HUB_HOST,
-  WESTEND_RELAY_HOST,
   WND,
   connectWestendAssetHub,
   routeAccountsIndexer,
@@ -48,6 +47,9 @@ const STAKER_ACCOUNT_IDS = [
   '0x9cb6d960169c0539e4732911a51c5939d83a9e524d71f4cd8553393b84bcd360',
   '0xe4485f31d7848a3f4540dac93d8c056e7cb18b534fbab0c8367a81e1b85e464a',
 ] as const;
+const LIVE_DEPENDENCY =
+  'Reads live Westend Asset Hub staking data and lets the app reach every dev chain before seeding; ' +
+  "the Manage stake menu waits for the shards' stakes and can time out when those nodes are slow.";
 const SHARD_NAMES = ['R213 Shard One', 'R213 Shard Two'];
 
 const shardRow = (accountId: string, index: number) =>
@@ -64,6 +66,7 @@ test.describe('Release 2.13 — one confirmation item per shard (#6090)', { tag:
     page,
   }, testInfo) => {
     test.setTimeout(LIVE_TIMEOUT.case);
+    testInfo.annotations.push({ type: 'live-dependency', description: LIVE_DEPENDENCY });
     describeReleaseCase(testInfo, {
       id: 'R213-B07',
       pr: '#6090',
@@ -94,10 +97,8 @@ test.describe('Release 2.13 — one confirmation item per shard (#6090)', { tag:
         ...STAKER_ACCOUNT_IDS.map(shardRow),
       ],
       connections: await disabledConnections([CHAIN_IDS.westendAssetHub]),
-      // The shards' stakes load only once the app has connected to the parent relay chain
-      // and stored its runtime metadata: it may connect while the state is seeded, and its
-      // DISABLED connection keeps it off afterwards.
-      allowedRpcHosts: [WESTEND_ASSET_HUB_HOST, WESTEND_RELAY_HOST],
+      allowedRpcHosts: [WESTEND_ASSET_HUB_HOST],
+      openRpcOnFirstLoad: true,
     });
     const stakingPage = await new StakingPage(page, new StakingPageElements()).open();
 

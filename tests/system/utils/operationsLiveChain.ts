@@ -21,8 +21,6 @@ import { CHAIN_IDS } from './chainIds';
 
 export const WESTEND_ASSET_HUB_NODE = 'wss://westend-asset-hub-rpc.polkadot.io';
 export const WESTEND_ASSET_HUB_HOST = new URL(WESTEND_ASSET_HUB_NODE).host;
-/** The node of the Westend relay chain, the parent of Westend Asset Hub. */
-export const WESTEND_RELAY_HOST = new URL('wss://westend-rpc.polkadot.io').host;
 export const WESTEND_ASSET_HUB_NAME = 'Westend Asset Hub (TESTNET)';
 export const WESTEND_SS58_PREFIX = 42;
 export const WND = 10n ** 12n;

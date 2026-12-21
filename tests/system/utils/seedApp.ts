@@ -188,6 +188,13 @@ export type SeedState = {
   effectorCache?: Record<string, unknown>;
   /** Hosts whose RPC websockets stay open; every other chain's are closed. */
   allowedRpcHosts?: string[];
+  /**
+   * Leave every RPC websocket open during the app's first, pre-seed load, as a
+   * new install's would be, and close them only before the seeded restart. That
+   * load connects to the dev chains and stores their runtime metadata; the
+   * multi-shard staking case passes only with it (cause not narrowed down).
+   */
+  openRpcOnFirstLoad?: boolean;
 };
 
 /**
@@ -199,11 +206,13 @@ export type SeedState = {
 export async function seedAndBoot(page: Page, state: SeedState): Promise<void> {
   await step('Seed the app state into IndexedDB and boot on it', async () => {
     const allowedHosts = new Set(state.allowedRpcHosts ?? []);
-    await blockRpcWebsockets(page, (url) => allowedHosts.has(url.host));
+    const blockRpc = () => blockRpcWebsockets(page, (url) => allowedHosts.has(url.host));
+    if (!state.openRpcOnFirstLoad) await blockRpc();
 
     const loginElements = new LoginPageElements();
     await page.goto(loginElements.url);
     await page.getByText(loginElements.onboardingLabel).waitFor();
+    if (state.openRpcOnFirstLoad) await blockRpc();
 
     const tables: [string, unknown[] | undefined][] = [
       ['wallets', state.wallets],
