@@ -4,7 +4,9 @@ import { step } from 'allure-js-commons';
 import { BasePage } from '../BasePage';
 import { AssetDetailsModalElements } from '../_elements/AssetDetailsModalElements';
 import { type DashboardPageElements } from '../_elements/DashboardPageElements';
+import { WalletModalElements } from '../_elements/WalletModalElements';
 import { AssetDetailsModalWindow } from '../modals/AssetDetailsModalWindow';
+import { WalletModalWindow } from '../modals/WalletModalWindow';
 
 // mirrors BalanceType from the dashboard-portfolio-overview feature lib, which is
 // not exported through a barrel reachable from e2e code
@@ -32,6 +34,33 @@ export class BaseDashboardPage extends BasePage<DashboardPageElements> {
   public getPortfolioTotal(): Locator {
     // parent block holds the widget label and the fiat total below it
     return this.page.getByText(this.pageElements.portfolioOverviewTitle).locator('..');
+  }
+
+  /**
+   * The footer of the accounts table: the row count, and "Syncing balances..."
+   * or the count of accounts whose balances are missing next to it. It is shown
+   * once the table has rows to count.
+   */
+  public getAccountsTableFooter(): Locator {
+    return this.page.getByText(this.pageElements.accountsTableFooterPattern).locator('..');
+  }
+
+  /**
+   * The portfolio card's "syncing" spinner: it sits next to the "Asset
+   * allocation" label and fades in and out.
+   */
+  public getPortfolioSyncingSpinner(): Locator {
+    return this.page
+      .getByText(this.pageElements.distributionLabel, { exact: true })
+      .locator('xpath=following-sibling::span[1]');
+  }
+
+  public async openWalletManagement(): Promise<WalletModalWindow> {
+    return await step('Open Wallet Management modal', async () => {
+      await this.click(this.pageElements.accountButton);
+
+      return new WalletModalWindow(this.page, new WalletModalElements(), this);
+    });
   }
 
   public getBalanceTypeChip(type: BalanceTypeChip): Locator {

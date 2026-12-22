@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { type FullConfig, chromium } from '@playwright/test';
 
 import updateTestData from '../../scripts/updateTestData.js';
@@ -13,6 +15,11 @@ import { LoginPageElements } from './pages/_elements/LoginPageElements';
 const DEFAULT_WARMUP_TIMEOUT_MS = 10 * 60_000;
 const RELOAD_WAIT_MS = 20_000;
 const RETRY_DELAY_MS = 3_000;
+/**
+ * How long the dev server has to go without re-bundling before the tests start,
+ * when its activity is known (see `getDevServerQuietForMs`).
+ */
+const QUIET_PERIOD_MS = 30_000;
 
 const loginElements = new LoginPageElements();
 
@@ -20,6 +27,22 @@ const getWarmupTimeoutMs = (): number => {
   const fromEnv = Number(process.env.SYSTEM_TESTS_WARMUP_TIMEOUT_MS);
 
   return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_WARMUP_TIMEOUT_MS;
+};
+
+/**
+ * Time since the dev server last re-bundled its dependencies. Only the process
+ * that started the server sees that in its output:
+ * `scripts/release-tests/run.mjs` writes the time of the last re-bundle to the
+ * file named by `SYSTEM_TESTS_DEV_SERVER_ACTIVITY_FILE`. Without that file (a
+ * server started by hand) the server counts as quiet.
+ */
+const getDevServerQuietForMs = (): number => {
+  const activityFile = process.env.SYSTEM_TESTS_DEV_SERVER_ACTIVITY_FILE;
+  if (!activityFile) return Number.POSITIVE_INFINITY;
+
+  const lastActivityAt = Number(readFileSync(activityFile, 'utf8'));
+
+  return Number.isFinite(lastActivityAt) ? Date.now() - lastActivityAt : Number.POSITIVE_INFINITY;
 };
 
 const getProjectUse = (config: FullConfig): FullConfig['projects'][number]['use'] => {
@@ -47,9 +70,6 @@ const warmUpRenderer = async (config: FullConfig): Promise<void> => {
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded' });
         await page.getByText(loginElements.onboardingLabel).waitFor({ timeout: RELOAD_WAIT_MS });
-        console.log(`System tests warm-up: renderer ready after ${attempt} attempt(s).`);
-
-        return;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.warn(`System tests warm-up: attempt ${attempt} failed after ${Date.now() - startedAt} ms: ${message}`);
@@ -59,7 +79,22 @@ const warmUpRenderer = async (config: FullConfig): Promise<void> => {
           });
         }
         await page.waitForTimeout(RETRY_DELAY_MS);
+        continue;
       }
+
+      // The page rendered, but a re-bundle that is still going on reloads it later:
+      // open it again once the server has been quiet long enough.
+      const quietForMs = getDevServerQuietForMs();
+      if (quietForMs >= QUIET_PERIOD_MS) {
+        console.log(`System tests warm-up: renderer ready after ${attempt} attempt(s).`);
+
+        return;
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`System tests warm-up: dev server at ${url} kept re-bundling for ${timeoutMs} ms`);
+      }
+      console.log(`System tests warm-up: dev server re-bundled ${quietForMs} ms ago, waiting for it to settle.`);
+      await page.waitForTimeout(QUIET_PERIOD_MS - quietForMs);
     }
   } finally {
     await browser.close();

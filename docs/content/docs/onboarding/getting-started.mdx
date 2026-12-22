@@ -3,8 +3,9 @@ title: Getting Started
 sidebar:
   order: 1
 ---
-import { Icon } from '@astrojs/starlight/components'
-import packageJson from '../../../../package.json'
+
+import { Icon } from '@astrojs/starlight/components';
+import packageJson from '../../../../package.json';
 
 ## Prerequirements
 
@@ -13,9 +14,10 @@ import packageJson from '../../../../package.json'
     <Icon name='github'/><span>source: **<a href={packageJson.repository}>repository</a>**</span>
   </span>
 
-  <span style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-    <Icon name='node'/><span>node: **{packageJson.engines.node}**</span>
-  </span>
+<span style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+  <Icon name="node" />
+  <span>node: **{packageJson.engines.node}**</span>
+</span>
 
   <span style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
     <Icon name='pnpm'/><span>pnpm: **{packageJson.engines.pnpm}**</span>
@@ -37,9 +39,9 @@ Copy `.env.example` to `.env` (git-ignored) and fill in the values before buildi
   [cloud.reown.com](https://cloud.reown.com). In development it may be empty: WalletConnect / Nova Wallet pairing is
   hidden and the sign client is never initialised. Staging and production builds fail with an error without it.
 
-The id is embedded in the shipped bundle, so it is a repository **variable** in CI, not a secret
-(Settings → Secrets and variables → Actions → Variables → `WALLET_CONNECT_PROJECT_ID`). The `docker-compose.yml`
-system-test setup starts the development server without the id, so WalletConnect stays hidden there.
+The id is embedded in the shipped bundle, so it is a repository **variable** in CI, not a secret (Settings → Secrets and
+variables → Actions → Variables → `WALLET_CONNECT_PROJECT_ID`). The `docker-compose.yml` system-test setup starts the
+development server without the id, so WalletConnect stays hidden there.
 
 Manual steps after moving the id out of source:
 
@@ -89,6 +91,12 @@ pnpm test:integration
 ```sh
 # Run e2e tests
 pnpm test:system
+```
+
+```sh
+# Run the release system tests against their own dev server and build the HTML report
+# (options and the cases' network needs: tests/system/README.md, "Release run")
+pnpm test:system:release --port 3100
 ```
 
 ### Linting

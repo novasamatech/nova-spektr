@@ -1,11 +1,10 @@
 import { type Locator, expect } from '@playwright/test';
 import { step } from 'allure-js-commons';
 
-import { blockRpcWebsockets } from '../../utils/blockWebsockets';
 import { type DraftScenario } from '../../utils/buildDraftScenario';
 import { type BuiltData } from '../../utils/buildMultisigOperations';
 import { type OperationWithDescriptionScenario } from '../../utils/buildOperationWithDescription';
-import { injectDataInDatabase } from '../../utils/interactWithDatabase';
+import { EFFECTOR_CACHE_KEYS, navigateInApp, seedAndBoot } from '../../utils/seedApp';
 import { BasePage } from '../BasePage';
 import { type OperationsPageElements } from '../_elements/OperationsPageElements';
 
@@ -27,54 +26,18 @@ export class OperationsPage extends BasePage<OperationsPageElements> {
    */
   public async seedAndOpen(built: SeededOperations): Promise<OperationsPage> {
     return step('Seed multisig operations and open the Operations view', async () => {
-      // Boot the app once so both IndexedDB databases (and the effector store) exist.
-      await this.goto(this.pageElements.onboardingUrl);
-      await this.page.getByText(this.pageElements.onboardingLabel).waitFor();
-
-      await injectDataInDatabase(this.page, built.walletRows);
-      await injectDataInDatabase(this.page, built.accountRows);
-      await this.writeOperationsCache(built.operationRecords);
-
-      // Block RPC before the reload so no api connects → `$expectedChainIds`
+      // Every RPC websocket is closed, so no api connects → `$expectedChainIds`
       // stays empty → `multisigOperation.$list` serves the seeded cache verbatim.
-      await blockRpcWebsockets(this.page);
-
-      await this.page.waitForTimeout(2000); // let IndexedDB writes settle
-
-      // Reload onboarding so the app boots with the seeded wallets and hydrates
-      // the operations cache; the onboarding guard then redirects to the shell.
-      // (Navigating straight to a protected route full-loads into the guard
-      // before wallets finish loading and gets stuck on onboarding.)
-      await this.page.reload();
-      await this.page.getByTestId(this.pageElements.walletButton).waitFor();
-
-      // In-app (no full reload) navigation to the Operations view — a full load
-      // would re-race the route guard while wallets are still loading.
-      await this.page.evaluate(() => {
-        window.location.hash = '#/operations';
+      await seedAndBoot(this.page, {
+        wallets: built.walletRows.injectingData,
+        accounts: built.accountRows.injectingData,
+        effectorCache: { [built.operationRecords.key]: built.operationRecords.value },
       });
+
+      await navigateInApp(this.page, this.pageElements.url);
       await this.page.getByText(this.pageElements.inProgressSection).first().waitFor();
 
       return this;
-    });
-  }
-
-  private async writeOperationsCache(records: BuiltData['operationRecords']): Promise<void> {
-    await step('Write operations into spektr-cache', async () => {
-      await this.page.evaluate(async ({ database, table, key, value }) => {
-        await new Promise<void>((resolve, reject) => {
-          const request = indexedDB.open(database);
-          request.onerror = () => reject(request.error);
-          request.onsuccess = () => {
-            const db = request.result;
-            const tx = db.transaction(table, 'readwrite');
-            // idb-keyval store uses out-of-line keys, so the key is passed explicitly.
-            tx.objectStore(table).put(value, key);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-          };
-        });
-      }, records);
     });
   }
 
@@ -255,30 +218,22 @@ export class OperationsPage extends BasePage<OperationsPageElements> {
         window.localStorage.setItem('address-book-has-ever-connected', 'true');
       });
 
-      await this.goto(this.pageElements.onboardingUrl);
-      await this.page.getByText(this.pageElements.onboardingLabel).waitFor();
-
-      await injectDataInDatabase(this.page, scenario.walletRows);
-      await injectDataInDatabase(this.page, scenario.accountRows);
-      // The persisted backend URL — hydrating it triggers session recovery.
-      await this.writeCacheValue('spektr-cache', 'effector', 'address-book-backend-url', scenario.backendUrl);
-      // An empty operations cache keeps the list free of live operations so only
-      // the drafts section is under test.
-      await this.writeCacheValue('spektr-cache', 'effector', 'multisig-operations', []);
-
-      // Allow only Asset Hub websockets — the app connects there and decodes the
-      // transfer drafts; every other chain's ws is closed so the run stays fast.
-      const allowedHosts = new Set(scenario.assetHubHosts);
-      await blockRpcWebsockets(this.page, (url) => allowedHosts.has(url.host));
-
-      await this.page.waitForTimeout(2000); // let IndexedDB writes settle
-
-      await this.page.reload();
-      await this.page.getByTestId(this.pageElements.walletButton).waitFor();
-
-      await this.page.evaluate(() => {
-        window.location.hash = '#/operations';
+      await seedAndBoot(this.page, {
+        wallets: scenario.walletRows.injectingData,
+        accounts: scenario.accountRows.injectingData,
+        effectorCache: {
+          // The persisted backend URL — hydrating it triggers session recovery.
+          [EFFECTOR_CACHE_KEYS.addressBookBackendUrl]: scenario.backendUrl,
+          // An empty operations cache keeps the list free of live operations so
+          // only the drafts section is under test.
+          [EFFECTOR_CACHE_KEYS.multisigOperations]: [],
+        },
+        // Only Asset Hub websockets stay open — the app connects there and decodes
+        // the transfer drafts; every other chain's ws is closed so the run stays fast.
+        allowedRpcHosts: scenario.assetHubHosts,
       });
+
+      await navigateInApp(this.page, this.pageElements.url);
       // The first draft's description proves the section fetched and rendered.
       await this.page.getByText(scenario.expected.descriptions[0]!, { exact: true }).waitFor();
 
@@ -323,28 +278,6 @@ export class OperationsPage extends BasePage<OperationsPageElements> {
 
         return route.fulfill({ status: 200, contentType: 'application/json', body: json(body) });
       });
-    });
-  }
-
-  private async writeCacheValue(database: string, table: string, key: string, value: unknown): Promise<void> {
-    await step(`Write ${key} into ${database}`, async () => {
-      await this.page.evaluate(
-        async ({ database, table, key, value }) => {
-          await new Promise<void>((resolve, reject) => {
-            const request = indexedDB.open(database);
-            request.onerror = () => reject(request.error);
-            request.onsuccess = () => {
-              const db = request.result;
-              const tx = db.transaction(table, 'readwrite');
-              // idb-keyval store uses out-of-line keys, so the key is passed explicitly.
-              tx.objectStore(table).put(value, key);
-              tx.oncomplete = () => resolve();
-              tx.onerror = () => reject(tx.error);
-            };
-          });
-        },
-        { database, table, key, value },
-      );
     });
   }
 
@@ -432,26 +365,18 @@ export class OperationsPage extends BasePage<OperationsPageElements> {
         window.localStorage.setItem('address-book-has-ever-connected', 'true');
       });
 
-      await this.goto(this.pageElements.onboardingUrl);
-      await this.page.getByText(this.pageElements.onboardingLabel).waitFor();
-
-      await injectDataInDatabase(this.page, scenario.walletRows);
-      await injectDataInDatabase(this.page, scenario.accountRows);
-      await this.writeCacheValue('spektr-cache', 'effector', 'address-book-backend-url', scenario.backendUrl);
-      await this.writeOperationsCache(scenario.operationRecords);
-
-      // Block RPC — the operation renders from its cached transaction, and the
-      // description arrives over the mocked HTTP backend, not the chain.
-      await blockRpcWebsockets(this.page);
-
-      await this.page.waitForTimeout(2000); // let IndexedDB writes settle
-
-      await this.page.reload();
-      await this.page.getByTestId(this.pageElements.walletButton).waitFor();
-
-      await this.page.evaluate(() => {
-        window.location.hash = '#/operations';
+      // RPC is blocked — the operation renders from its cached transaction, and
+      // the description arrives over the mocked HTTP backend, not the chain.
+      await seedAndBoot(this.page, {
+        wallets: scenario.walletRows.injectingData,
+        accounts: scenario.accountRows.injectingData,
+        effectorCache: {
+          [EFFECTOR_CACHE_KEYS.addressBookBackendUrl]: scenario.backendUrl,
+          [scenario.operationRecords.key]: scenario.operationRecords.value,
+        },
       });
+
+      await navigateInApp(this.page, this.pageElements.url);
       await this.page.getByText(this.pageElements.inProgressSection).first().waitFor();
 
       return this;
