@@ -1,6 +1,6 @@
 # Governance Operation Details
 
-> Part of the [Feature Map](../README.md) — Last reviewed: 2026-07-15
+> Part of the [Feature Map](../README.md) — Last reviewed: 2026-12-21
 
 ## Overview
 
@@ -29,8 +29,12 @@ Added to the shared rows, by action group:
 
 - **Votes** (vote / remove vote / unlock):
   - **Referendum** — the referendum number (`#id`), when the call carries one.
-  - **Number of votes** — the decision ("Aye" / "Nay" / "Abstain") with the voting power: conviction-weighted balance
-    for a standard vote, the abstained balance for a split-abstain vote.
+  - **Number of votes** — the decision with the votes. A standard vote reads "Aye" or "Nay" with its balance weighted by
+    its conviction (0.1x for no conviction). A split-abstain vote with nothing for aye or nay reads "Abstain". Any other
+    split or split-abstain vote reads "Split" and lists the votes it puts in each direction (Aye / Nay, and Abstain), so
+    whoever approves it sees which way the balance goes. Split shapes carry no conviction and count at 0.1x of their
+    balance, as the chain tallies them. A vote of a shape the app does not know shows no votes row rather than failing
+    the operation's row.
 - **Delegations** (delegate / undelegate / edit delegation):
   - **Delegate** — the delegation target, resolved to a name. For an undelegation the target is looked up on-chain from
     the account's current delegating state (skeleton rows while loading).

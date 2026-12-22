@@ -58,7 +58,8 @@
       "sessionExpiredToast": "Address Book session expired",
       "signingMessage": "Waiting for signature...",
       "signInSuccess": "Successfully signed in",
-      "signOutButton": "Sign out"
+      "signOutButton": "Sign out",
+      "unsupportedSignInFormat": "This server doesn’t support the sign-in format this app requires. The server has to be updated before you can sign in."
     },
     "backendConfiguration": {
       "addTitle": "Add Connection",
@@ -991,6 +992,10 @@
           "scanIncompleteShort": "some payouts on {networks} couldn't be checked",
           "unclaimedUnknown": "Couldn't check",
           "retryScan": "Retry",
+          "unavailable": "Couldn't load",
+          "incomplete": "Incomplete — rewards on {networks} couldn't be loaded completely",
+          "earnedIncomplete": "Earned figures on {networks} are incomplete — some era data couldn't be loaded.",
+          "exportIncomplete": "Payout history on {networks} couldn't be fully loaded, so the export would be missing rows.",
           "period": {
             "7d": "7d",
             "30d": "30d",
@@ -1030,6 +1035,15 @@
         "empty": {
           "title": "No rewards yet",
           "description": "Start staking to see your reward history"
+        },
+        "incomplete": {
+          "note": "incomplete — some history couldn't be loaded",
+          "title": "Reward history is incomplete",
+          "description": "It is requested again on the next visit after 30 seconds"
+        },
+        "unavailable": {
+          "total": "Couldn't load",
+          "title": "Couldn't load reward history"
         },
         "tooltip": {
           "dayWithEra": "{date} · era {era}",
@@ -2398,9 +2412,11 @@
       "remove": "Remove vote",
       "requested": "Requested: {amount} {asset}",
       "revote": "Revote",
+      "split": "Split",
       "support": "Support",
       "threshold": "Threshold",
       "timeline": "Timeline",
+      "unknown": "Unknown",
       "vote": "Vote",
       "votedTokens": "{voted} of {total} {asset}",
       "votes_one": "{votes} vote",
@@ -2727,6 +2743,7 @@
     "emptySearchTitle": "Nothing was found",
     "noNotificationsDescription": "You don't have notifications yet",
     "dateRangePlaceholder": "Filter by date",
+    "rowUnavailable": "This notification can't be displayed",
     "searchPlaceholder": "Search notifications",
     "title": "Notifications",
     "toast": {
@@ -3253,11 +3270,13 @@
       }
     },
     "blocked": {
+      "callHashUnavailableDescription": "The call could not be encoded, so it can't be checked against pending multisig operations. Go back and try again.",
+      "callHashUnavailableTitle": "We couldn't prepare this operation for signing",
       "cancel": "Cancel",
       "changeNode": "Change node",
       "close": "Close",
       "enableNetwork": "Open network settings",
-      "extrinsicTooHeavyDescription": "It doesn’t fit into a single transaction on {chain}, and a multisig operation can’t be split into parts. Go back and include fewer items in the operation.",
+      "extrinsicTooHeavyDescription": "It doesn’t fit into a single transaction on {chain}, and this operation can’t be split into parts. Go back and include fewer items in the operation.",
       "extrinsicTooHeavyTitle": "Operation is too large to sign",
       "feeUnavailableDescription": "The operation can't be signed until the fee is known. Try again, or switch to another node.",
       "feeUnavailableTitle": "Couldn't estimate the network fee",
@@ -3764,6 +3783,7 @@
     "metadataLoadError": "Couldn’t load up-to-date metadata. Please try again.",
     "loadingQr": "Generating QR code...",
     "loadingSignData": "Preparing signing data...",
+    "messageToSignLabel": "Message to sign",
     "metadataPortalLink": "Update metadata in Polkadot Vault",
     "parsingCount": "{current} of {total}",
     "parsingLabel": "Parsing data",
@@ -3970,7 +3990,11 @@
       "noResultsDescription": "Please try another filter parameters",
       "noResultsLabel": "No staking found",
       "noValidatorsLabel": "No validators nominated",
+      "rewardsIncomplete": "Incomplete",
+      "rewardsIncompleteHint": "Part of the reward history couldn't be loaded, so this total may be too low.",
       "rewardsTableHeader": "Rewards",
+      "rewardsUnavailable": "Couldn't load",
+      "rewardsUnavailableHint": "The reward history for this account couldn't be loaded.",
       "searchPlaceholder": "Search by account name",
       "stakeTableHeader": "Staked",
       "stakingAssetLabel": "Staking <strong>{ asset }</strong> on",

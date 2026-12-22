@@ -4,7 +4,7 @@ import { type DecodedTransaction, type Transaction, TransactionType } from '@/sh
 import { toAccountId } from '@/shared/lib/utils';
 import { type AccountId } from '@/shared/polkadotjs-schemas';
 import { findCoreBatchAll, isEditDelegationTransaction } from '@/domains/network';
-import { type VoteTransaction, voteTransactionService } from '@/entities/governance';
+import { voteTransactionService } from '@/entities/governance';
 
 import {
   CONTROLLER_ARG_NAME,
@@ -220,14 +220,7 @@ export const getTransactionAmount = (tx: Transaction | DecodedTransaction): stri
   }
 
   if (txType === TransactionType.VOTE) {
-    const transaction = tx as unknown as VoteTransaction;
-    const vote = transaction.args.vote;
-
-    if (voteTransactionService.isStandardVote(vote)) {
-      return vote.Standard.balance.replaceAll(',', '');
-    } else {
-      return vote.SplitAbstain.abstain.replaceAll(',', '');
-    }
+    return voteTransactionService.getVoteAmount(tx.args?.vote)?.toString() ?? null;
   }
 
   if (txType === TransactionType.VESTED_TRANSFER) {

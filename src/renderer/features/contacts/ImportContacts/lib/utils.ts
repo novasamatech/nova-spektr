@@ -1,5 +1,5 @@
 import { type Contact } from '@/shared/core';
-import { sanitizeDisplayName, toAccountId } from '@/shared/lib/utils';
+import { getNameComparisonKey, toAccountId } from '@/shared/lib/utils';
 
 import { type AccountIdConflict, type DuplicateGroup, type DuplicateResolutions } from './types';
 import { type ContactImport, contactsArraySchema } from './validation';
@@ -113,43 +113,44 @@ function resolveNameConflicts(
   contacts: ContactImport[],
   existingContacts: Contact[],
 ): { name: string; address: string; accountId: string }[] {
-  // Use sanitized names for all comparisons to prevent optical duplicates
-  const allExistingNames = new Set(existingContacts.map((c) => sanitizeDisplayName(c.name).toLowerCase()));
+  // Names are compared by key on both sides to prevent optical duplicates
+  const existingAccountsByName = new Map<string, Set<string>>();
+  for (const contact of existingContacts) {
+    const nameKey = getNameComparisonKey(contact.name);
+    const accountIds = existingAccountsByName.get(nameKey) ?? new Set();
+    accountIds.add(contact.accountId);
+    existingAccountsByName.set(nameKey, accountIds);
+  }
+
   const usedNames = new Set<string>();
+  // A taken suffix stays taken, so the next search for the same name starts after it
+  const nextSuffixByName = new Map<string, number>();
   const resolved: { name: string; address: string; accountId: string }[] = [];
+
+  const isNameTaken = (name: string): boolean => {
+    const nameKey = getNameComparisonKey(name);
+
+    return existingAccountsByName.has(nameKey) || usedNames.has(nameKey);
+  };
 
   for (const contact of contacts) {
     const accountId = toAccountId(contact.address);
+    const nameKey = getNameComparisonKey(contact.name);
+    const accountsWithSameName = existingAccountsByName.get(nameKey);
+    const isExistingNameTaken = accountsWithSameName !== undefined && !accountsWithSameName.has(accountId);
+
     let finalName = contact.name;
-    let nameIndex = 1;
 
-    const existingWithSameName = existingContacts.find(
-      (c) => sanitizeDisplayName(c.name).toLowerCase() === contact.name.toLowerCase(),
-    );
-    const isAccountIdConflict = existingWithSameName && existingWithSameName.accountId === accountId;
-
-    if (!isAccountIdConflict && allExistingNames.has(finalName.toLowerCase())) {
-      while (
-        allExistingNames.has(`${finalName} (${nameIndex})`.toLowerCase()) ||
-        usedNames.has(`${finalName} (${nameIndex})`.toLowerCase())
-      ) {
-        nameIndex++;
-      }
-      finalName = `${finalName} (${nameIndex})`;
-    }
-
-    if (usedNames.has(finalName.toLowerCase())) {
-      nameIndex = 1;
-      while (
-        allExistingNames.has(`${contact.name} (${nameIndex})`.toLowerCase()) ||
-        usedNames.has(`${contact.name} (${nameIndex})`.toLowerCase())
-      ) {
+    if (isExistingNameTaken || usedNames.has(nameKey)) {
+      let nameIndex = nextSuffixByName.get(nameKey) ?? 1;
+      while (isNameTaken(`${contact.name} (${nameIndex})`)) {
         nameIndex++;
       }
       finalName = `${contact.name} (${nameIndex})`;
+      nextSuffixByName.set(nameKey, nameIndex + 1);
     }
 
-    usedNames.add(finalName.toLowerCase());
+    usedNames.add(getNameComparisonKey(finalName));
     resolved.push({ name: finalName, address: contact.address, accountId });
   }
 

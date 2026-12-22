@@ -40,17 +40,14 @@ const convictionList = [
 
 const getConvictionList = () => convictionList;
 
+/**
+ * The conviction a vote is counted with. Split and split-abstain votes carry no
+ * conviction: the chain tallies every part of them as `None` (0.1x votes, no
+ * lock period), the same as pallet-conviction-voting's `Tally::add`.
+ */
 const getAccountVoteConviction = (vote: AccountVote): Conviction => {
   if (isStandardVote(vote)) {
     return vote.vote.conviction;
-  }
-
-  if (isSplitVote(vote)) {
-    return 'Locked1x';
-  }
-
-  if (isSplitAbstainVote(vote)) {
-    return 'None';
   }
 
   return 'None';

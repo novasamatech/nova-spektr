@@ -1,7 +1,6 @@
 import { type ApiPromise } from '@polkadot/api';
 import { useStoreMap, useUnit } from 'effector-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Trans } from 'react-i18next';
 
 import {
   type Address,
@@ -22,7 +21,7 @@ import { Box, Skeleton } from '@/shared/ui-kit';
 import { type AnyAccount, type MultisigOperation, identity } from '@/domains/network';
 import { useActiveEra, useValidators } from '@/domains/staking';
 import { ChainTitle } from '@/entities/chain';
-import { TracksDetails, voteTransactionService } from '@/entities/governance';
+import { TracksDetails } from '@/entities/governance';
 import { networkModel } from '@/entities/network';
 import { operationDetailsUtils } from '@/entities/operations';
 import { SelectedValidatorsModal } from '@/entities/staking';
@@ -39,6 +38,7 @@ import {
 import { walletModel } from '@/entities/wallet';
 import { recipientVerificationModel } from '@/aggregates/recipient-verification';
 import { NamedAccount, WalletName } from '@/widgets/NameResolver';
+import { VoteDetailRow } from '@/widgets/vote-details';
 
 import { BatchCalls } from './BatchCalls';
 
@@ -318,32 +318,7 @@ export const Details = ({ api, operation, account, multisigAccount, chain, signa
         </DetailRow>
       )}
 
-      {vote && (
-        <DetailRow label={t('operation.details.votes')}>
-          <FootnoteText className="text-text-secondary">
-            <>
-              <span className="uppercase">
-                {t(`governance.referendum.${voteTransactionService.getDecision(vote)}`)}
-              </span>
-              :{' '}
-              <Trans
-                t={t}
-                i18nKey="governance.addDelegation.votesValue"
-                components={{
-                  votes: (
-                    <AssetBalance
-                      value={voteTransactionService.getVotes(vote)}
-                      asset={defaultAsset}
-                      showSymbol={false}
-                      className="text-text-secondary"
-                    />
-                  ),
-                }}
-              />
-            </>
-          </FootnoteText>
-        </DetailRow>
-      )}
+      {vote && <VoteDetailRow vote={vote} asset={defaultAsset} />}
 
       {isUndelegationLoading && (
         <>
