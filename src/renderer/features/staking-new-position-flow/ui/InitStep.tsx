@@ -1,11 +1,11 @@
 import { useUnit } from 'effector-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { RewardsDestination } from '@/shared/core';
 import { useI18n } from '@/shared/i18n';
-import { toAddress, transferableAmount } from '@/shared/lib/utils';
+import { transferableAmount } from '@/shared/lib/utils';
 import { type AccountId } from '@/shared/polkadotjs-schemas';
-import { Alert, Button, Combobox, FootnoteText, InputHint, RadioGroup } from '@/shared/ui';
+import { Alert, Button, FootnoteText, InputHint, RadioGroup } from '@/shared/ui';
 import { type RadioOption } from '@/shared/ui/types';
 import { ChainIcon, TransactionValidationError } from '@/shared/ui-entities';
 import { Modal, ScrollArea, Select } from '@/shared/ui-kit';
@@ -14,7 +14,7 @@ import { walletModel } from '@/entities/wallet';
 import { AmountInput } from '@/features/assets-balances';
 import { DraftFormBody, DraftModeCard, DraftSigningPath } from '@/features/drafts';
 import { SigningPathInline } from '@/features/signing-path';
-import { NamedAccount } from '@/widgets/NameResolver';
+import { RecipientCombobox } from '@/widgets/RecipientPicker';
 import { AssetFiatBalance } from '@/widgets/price';
 import { FeeWithLabel } from '@/widgets/transaction-fee';
 import { newPositionFlowModel } from '../model/new-position-flow';
@@ -238,16 +238,19 @@ const NoSignerError = () => {
   );
 };
 
+/**
+ * The radio pair and, under the second option, the payout-account picker — the
+ * same one the reward destination flow and the transfer form offer. Nothing is
+ * excluded: paying rewards to the account being staked from is the common
+ * case.
+ */
 const DestinationField = () => {
   const { t } = useI18n();
 
   const chain = useUnit(newPositionFlowModel.$chain);
-  const accounts = useUnit(newPositionFlowModel.$availableAccounts);
   const destinationType = useUnit(newPositionFlowModel.$destinationType);
   const destination = useUnit(newPositionFlowModel.$destination);
   const isDestinationValid = useUnit(newPositionFlowModel.$isDestinationValid);
-
-  const [query, setQuery] = useState('');
 
   if (!chain) return null;
 
@@ -258,13 +261,7 @@ const DestinationField = () => {
 
   const activeOptionId = destinationType === RewardsDestination.RESTAKE ? '0' : '1';
 
-  const accountOptions = accounts
-    .map((account) => ({
-      id: account.id.toString(),
-      value: toAddress(account.accountId, { prefix: chain.addressPrefix }),
-      element: <NamedAccount accountId={account.accountId} chain={chain} iconSize={20} />,
-    }))
-    .filter((option) => option.value.toLowerCase().includes(query.toLowerCase()));
+  const showAddressError = destination.length > 0 && !isDestinationValid;
 
   return (
     <RadioGroup
@@ -276,16 +273,14 @@ const DestinationField = () => {
       <RadioGroup.Option option={options[0]!} />
       <RadioGroup.Option option={options[1]!}>
         <div className="flex flex-col gap-y-2">
-          <Combobox
+          <RecipientCombobox
+            chain={chain}
             placeholder={t('staking.newPosition.payoutAccountPlaceholder')}
-            query={query}
             value={destination}
-            options={accountOptions}
-            invalid={destination.length > 0 && !isDestinationValid}
-            onInput={setQuery}
-            onChange={({ value }) => newPositionFlowModel.destinationChanged(value)}
+            invalid={showAddressError}
+            onChange={newPositionFlowModel.destinationChanged}
           />
-          <InputHint active={destination.length > 0 && !isDestinationValid} variant="error">
+          <InputHint active={showAddressError} variant="error">
             {t('staking.newPosition.incorrectAddressError')}
           </InputHint>
         </div>

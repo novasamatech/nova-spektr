@@ -138,8 +138,9 @@ export const createNewPositionFlowModel = () => {
    *
    * Only a key we can actually sign with may seed the field: a watch-only
    * account seeds an empty path and the field vanishes with it, leaving the
-   * error and no picker. `$availableAccounts` stays wider on purpose — the
-   * destination field reads it too, and a watch-only key is a fine payee.
+   * error and no picker. `$availableAccounts` stays wider on purpose — a
+   * hand-picked source is checked against it, and a multisig or proxied account
+   * is a legitimate source that is never a seed candidate.
    */
   const pickSeed = (available: AnyAccount[], wallets: Wallet[], chain: Chain | null, selectedWalletId: ID | null) =>
     chain
@@ -239,13 +240,16 @@ export const createNewPositionFlowModel = () => {
     .on(destinationTypeChanged, (_, type) => type)
     .reset(newPositionRequested, flowClosed);
 
+  // Whatever the payout field shows, half-typed names included — and kept while
+  // Restake is selected. Anything that builds a call reads `$rewardDestination`.
   const $destination = createStore('')
     .on(destinationChanged, (_, address) => address)
-    .reset(newPositionRequested, flowClosed, destinationTypeChanged);
+    .reset(newPositionRequested, flowClosed);
 
   const $isDestinationValid = combine(
-    { type: $destinationType, destination: $destination },
-    ({ type, destination }) => type === RewardsDestination.RESTAKE || validateAddress(destination),
+    { type: $destinationType, destination: $destination, chain: $chain },
+    ({ type, destination, chain }) =>
+      type === RewardsDestination.RESTAKE || validateAddress(destination, chain ?? undefined),
   );
 
   const $validators = createStore<Validator[]>([]).reset(newPositionRequested, flowClosed, chainChanged);
@@ -358,8 +362,14 @@ export const createNewPositionFlowModel = () => {
 
   // --- transaction ---------------------------------------------------------
 
-  const $rewardDestination = combine({ type: $destinationType, destination: $destination }, ({ type, destination }) =>
-    type === RewardsDestination.RESTAKE ? ('Staked' as const) : { destination: toAddress(destination) },
+  /** `null` until the payout field holds an address of this chain. */
+  const $rewardDestination = combine(
+    { type: $destinationType, destination: $destination, isDestinationValid: $isDestinationValid },
+    ({ type, destination, isDestinationValid }) => {
+      if (type === RewardsDestination.RESTAKE) return 'Staked' as const;
+
+      return isDestinationValid ? { destination: toAddress(destination) } : null;
+    },
   );
 
   /**
@@ -380,12 +390,11 @@ export const createNewPositionFlowModel = () => {
       initiator: $initiator,
       amount: $amount,
       destination: $rewardDestination,
-      isDestinationValid: $isDestinationValid,
       validators: $validators,
       isConnected: $isChainConnected,
     },
-    ({ chain, asset, initiator, amount, destination, isDestinationValid, validators, isConnected }) => {
-      if (!chain || !asset || !initiator || !amount || !isDestinationValid || !isConnected) return null;
+    ({ chain, asset, initiator, amount, destination, validators, isConnected }) => {
+      if (!chain || !asset || !initiator || !amount || !destination || !isConnected) return null;
       if (validators.length === 0) return null;
 
       return transactionBuilder.buildBondNominate({
@@ -408,6 +417,10 @@ export const createNewPositionFlowModel = () => {
    * could end up sending (a full nomination slate, the whole reservable
    * balance) gives a stable upper bound, so `Max` errs towards leaving a little
    * behind rather than towards a confirm that cannot pay its own fee.
+   *
+   * Until the payout address is finished the staked account stands in for it:
+   * half-typed text cannot be encoded, and `Staked` encodes shorter than any
+   * address, which would price the call too low.
    */
   const $feeTx = combine(
     {
@@ -426,7 +439,7 @@ export const createNewPositionFlowModel = () => {
         asset,
         accountId: initiator.accountId,
         amount: fromPrecision(reservable, asset.precision),
-        destination,
+        destination: destination ?? { destination: toAddress(initiator.accountId, { prefix: chain.addressPrefix }) },
         nominators: Array.from({ length: maxNominations }, () => initiator.accountId),
       });
     },
@@ -555,13 +568,12 @@ export const createNewPositionFlowModel = () => {
       asset: $asset,
       amount: $amount,
       destination: $rewardDestination,
-      isDestinationValid: $isDestinationValid,
       validators: $validators,
       path: draftMode.$draftSigningPath,
       isPathComplete: draftMode.$isDraftPathComplete,
     },
-    ({ chain, asset, amount, destination, isDestinationValid, validators, path, isPathComplete }) => {
-      if (!chain || !asset || !amount || !isPathComplete || !isDestinationValid || validators.length === 0) return null;
+    ({ chain, asset, amount, destination, validators, path, isPathComplete }) => {
+      if (!chain || !asset || !amount || !isPathComplete || !destination || validators.length === 0) return null;
 
       const accountId = path[0]?.accountId;
       if (!accountId) return null;
@@ -933,7 +945,6 @@ export const createNewPositionFlowModel = () => {
     $chainId: readonly($chainId),
     $chain,
     $asset,
-    $availableAccounts,
     $initiator: readonly($initiator),
     $wallet,
     $signatory,

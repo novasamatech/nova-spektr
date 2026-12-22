@@ -1,5 +1,5 @@
 import { RadioGroup as HeadlessRadioGroup } from '@headlessui/react';
-import { type PropsWithChildren, Fragment } from 'react';
+import { type KeyboardEvent, type PropsWithChildren, Fragment } from 'react';
 
 import { cnTw } from '@/shared/lib/utils';
 import { SmallTitleText } from '../Typography';
@@ -9,6 +9,18 @@ import './RadioGroup.css';
 
 type Props = {
   option: RadioOption<unknown>;
+};
+
+// Keys the group turns into "pick an option", wherever inside it they are pressed.
+const GROUP_KEYS = [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+/**
+ * A field nested in an option needs those keys itself — to type a space, move
+ * the caret or walk its own list. The group would cancel them and switch the
+ * option instead.
+ */
+const keepKeyInField = (event: KeyboardEvent) => {
+  if (GROUP_KEYS.includes(event.key)) event.stopPropagation();
 };
 
 export const Option = ({ option, children }: PropsWithChildren<Props>) => {
@@ -41,7 +53,11 @@ export const Option = ({ option, children }: PropsWithChildren<Props>) => {
               )}
             />
           </div>
-          {children && <div className="p-3">{children}</div>}
+          {children && (
+            <div className="p-3" onKeyDown={keepKeyInField}>
+              {children}
+            </div>
+          )}
         </div>
       )}
     </HeadlessRadioGroup.Option>

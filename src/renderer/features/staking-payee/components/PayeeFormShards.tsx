@@ -9,7 +9,7 @@ import { Button, Combobox, DetailRow, FootnoteText, Icon, InputHint, MultiSelect
 import { type RadioOption } from '@/shared/ui/types';
 import { AssetBalance, Identicon } from '@/shared/ui-entities';
 import { Tooltip } from '@/shared/ui-kit';
-import { useAccountsNames } from '@/domains/network';
+import { accountService, useAccountsNames } from '@/domains/network';
 import { AccountAddress, ProxyWalletAlert, accountUtils, walletUtils } from '@/entities/wallet';
 import { currencySelect } from '@/aggregates/currency-select';
 import { walletSelect } from '@/aggregates/wallet-select';
@@ -155,7 +155,19 @@ const Destination = () => {
     title: dest.title,
   }));
 
-  const destinationOptions = resolvedDestinationAccounts.map((account) => {
+  // The rows show no wallet name, and for a shard no account name either, so the
+  // query is not matched against them.
+  const foundAccounts = accountService.searchAccounts({
+    accounts: resolvedDestinationAccounts,
+    query: destinationQuery,
+    resolvedAccounts: resolvedDestinationAccounts.map((account) =>
+      accountUtils.isVaultShardAccount(account) ? { id: account.id, name: '' } : account,
+    ),
+    resolvedWallets: [],
+    addressPrefix: network.chain.addressPrefix,
+  });
+
+  const destinationOptions = foundAccounts.map((account) => {
     const isShard = accountUtils.isVaultShardAccount(account);
     const address = toAddress(account.accountId, { prefix: network.chain.addressPrefix });
 

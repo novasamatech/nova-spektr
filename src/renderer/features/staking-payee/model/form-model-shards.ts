@@ -8,7 +8,6 @@ import { type Asset, type Chain, RewardsDestination } from '@/shared/core';
 import {
   formatAmount,
   getRelaychainAsset,
-  isStringsMatchQuery,
   reservableAmountBN,
   toAddress,
   transferableAmount,
@@ -185,18 +184,15 @@ const $destinationAccounts = combine(
   {
     accounts: accounts.$list,
     network: $networkStore,
-    query: $destinationQuery,
   },
-  ({ accounts, network, query }) => {
+  ({ accounts, network }) => {
     if (!network) return [];
 
     return accounts.filter((account) => {
       const hasPermission = accountService.hasPermissionToMakeActions(account);
       const isAvailableOnChain = accountService.isAccountAvailableOnChain(account, network.chain);
-      const address = toAddress(account.accountId, { prefix: network.chain.addressPrefix });
-      const matchesQuery = isStringsMatchQuery(query, [account.name, address]);
 
-      return hasPermission && isAvailableOnChain && matchesQuery;
+      return hasPermission && isAvailableOnChain;
     });
   },
 );
